@@ -1,0 +1,47 @@
+{
+  "question": {
+    "objective": "Does loss of GENE_A change the proportions of cell types in organoids?",
+    "perturbation": "GENE_A",
+    "comparison_population": "All annotated cells that carry a GENE_A guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": null,
+    "experimental_unit": "pool_id",
+    "requested_analysis": "organoid_composition"
+  },
+  "dataset": {
+    "name": "synthetic: 6 organoid pools from 1 donor",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 3,
+        "n_missing": 0,
+        "values": [
+          "GENE_A",
+          "GENE_B",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "pool_id": {
+        "role": "organoid_pool",
+        "n_unique": 6,
+        "n_missing": 0,
+        "n_units_with_both_groups": 6
+      },
+      "donor_id": {
+        "role": "donor",
+        "n_unique": 1,
+        "n_missing": 0
+      }
+    }
+  }
+}

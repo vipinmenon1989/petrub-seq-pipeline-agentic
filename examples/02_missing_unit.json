@@ -1,0 +1,42 @@
+{
+  "question": {
+    "objective": "Find genes that respond to loss of GENE_A in each cell type and recur across independent samples.",
+    "perturbation": "GENE_A",
+    "comparison_population": "All annotated cells that carry a GENE_A guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": true,
+    "experimental_unit": null,
+    "requested_analysis": "replicate_pseudobulk"
+  },
+  "dataset": {
+    "name": "synthetic: 4 lanes, unit not stated",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 3,
+        "n_missing": 0,
+        "values": [
+          "GENE_A",
+          "GENE_B",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "lane_id": {
+        "role": "lane",
+        "n_unique": 4,
+        "n_missing": 0,
+        "n_units_with_both_groups": 4
+      }
+    }
+  }
+}
