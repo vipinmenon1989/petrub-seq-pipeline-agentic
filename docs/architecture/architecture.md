@@ -109,6 +109,7 @@ flowchart LR
 
 - **The agent** checks whether a request is complete and consistent with the design. This is preliminary.
 - **The pipeline** decides finally, because only it sees the cells. It computes every statistic.
+- The pipeline is a separate dependency, pinned to an exact commit in the [README](../../README.md#local-setup-with-the-pipeline). Planning works without it.
 - The agent never imports the pipeline. The contract test compares settings, defaults and entry points with the pipeline source, so that a change there is noticed here.
 
 The plan contains the settings that the requested analysis needs. It is not a complete configuration: input files, guide assignment and quality control are missing, and the default stages of the pipeline also run.

@@ -66,22 +66,26 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 
 ## Local setup with the pipeline
 
-The prototype runs without the pipeline. One test compares the capability registry with it, and is skipped if the clone is absent.
+The planning prototype runs without the pipeline. One test compares the capability registry with it, and is skipped if the clone is absent.
 
-The pipeline is kept as an independent clone inside `workspace/`, which this repository ignores. Development starts from one fixed commit:
+The pipeline is a separate dependency. It is kept as an independent clone inside `workspace/`, which this repository ignores, and is pinned to one exact commit:
 
-| Dependency | Pinned commit |
-|---|---|
-| `vipinmenon1989/perturbseq-pipeline` | `317a774c6e0c817d13ba59239ccae8ec52e92c3a` |
+| Dependency | Branch | Pinned commit |
+|---|---|---|
+| [`vipinmenon1989/perturbseq-pipeline`](https://github.com/vipinmenon1989/perturbseq-pipeline) | `development/agentic-readiness` | [`f276c2ad6b6132391b72dc208b053c4e28820a7f`](https://github.com/vipinmenon1989/perturbseq-pipeline/commit/f276c2ad6b6132391b72dc208b053c4e28820a7f) |
+
+This is a development version, not a release. It improves the handling of experimental units: replicate-level inference uses exactly the declared unit or is skipped with a reason, and sequencing lanes are never used as replicates automatically. Focused regression tests have passed. Validation with the full test suite is still pending.
 
 ```bash
 git clone https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic.git
 cd petrub-seq-pipeline-agentic
 
 git clone https://github.com/vipinmenon1989/perturbseq-pipeline.git workspace/perturbseq-pipeline
-git -C workspace/perturbseq-pipeline switch --no-track -c development/agentic-readiness \
-    317a774c6e0c817d13ba59239ccae8ec52e92c3a
+git -C workspace/perturbseq-pipeline switch --detach f276c2ad6b6132391b72dc208b053c4e28820a7f
+git -C workspace/perturbseq-pipeline rev-parse HEAD
 ```
+
+The last command must print the pinned commit. The clone is not on a branch ("detached HEAD"), so it stays at this version until you change it.
 
 Prepare a Python environment by following the installation instructions in the pipeline's README. Then check that Python uses this clone and not another installed copy:
 
