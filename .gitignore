@@ -5,6 +5,10 @@
 /CLAUDE.local.md
 /.claude/settings.local.json
 
+# Recorded conversations with AI assistants and their assessment
+/evals/records/
+*.jsonl
+
 # Private project documentation (public documentation lives in /docs/)
 /docs/private/
 /private/

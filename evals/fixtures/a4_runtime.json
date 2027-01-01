@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "input.mode": "h5ad",
+    "input.h5ad": "/path/to/screen.h5ad",
+    "input.guide_obs_column": "target_gene",
+    "input.counts_layer": "counts"
+  },
+  "outputs": {
+    "run.name": "gene_r",
+    "run.outdir": "results/gene_r"
+  },
+  "resources": {
+    "compute.n_jobs": 8
+  }
+}

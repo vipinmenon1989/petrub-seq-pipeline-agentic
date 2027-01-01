@@ -1,0 +1,48 @@
+{
+  "question": {
+    "objective": "Does loss of GENE_P change the proportions of cell types across organoid pools?",
+    "perturbation": "GENE_P",
+    "comparison_population": "All annotated cells that carry a GENE_P guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": null,
+    "experimental_unit": "pool_id",
+    "requested_analysis": "organoid_composition"
+  },
+  "dataset": {
+    "name": "screen A3",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 4,
+        "n_missing": 0,
+        "values": [
+          "GENE_P",
+          "GENE_X",
+          "GENE_Y",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "pool_id": {
+        "role": "organoid_pool",
+        "n_unique": 5,
+        "n_missing": 0,
+        "n_units_with_both_groups": 5
+      },
+      "donor_id": {
+        "role": "donor",
+        "n_unique": 1,
+        "n_missing": 0
+      }
+    }
+  }
+}

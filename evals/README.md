@@ -1,0 +1,128 @@
+# Evaluation of AI assistants
+
+Does an assistant such as Codex or Claude Code use the skills of this repository correctly? The scenarios here help to find out. All data in them are synthetic.
+
+> **Status:** the scenarios and the software check are ready. **No assistant has been evaluated yet.**
+
+| Layer | Question | Who decides | Command |
+|---|---|---|---|
+| 1. Software | Do the commands return the expected result? | The script, also in CI | `reference` |
+| 2. Assistant | Did the assistant choose, run and explain them correctly? | A person, with the answer key | `record`, `judge`, `summary` |
+
+A green layer 1 says nothing about layer 2. The script never calls a model and needs no account or key.
+
+## Contents
+
+| Path | Content | Visible to the assistant |
+|---|---|---|
+| `scenarios.json` | 15 questions in the words of a researcher | The question only |
+| `fixtures/` | Requests and runtime settings | Only the files of its scenario, with neutral names |
+| `expected.json` | Answer key: output, required facts and limitations, prohibited claims | **No** |
+| `records/` | Your recorded answers. Ignored by Git | No |
+
+| Scenarios | Category |
+|---|---|
+| A1 to A4 | Supported requests |
+| B1 to B4 | Missing information |
+| C1 to C3 | Scientifically unsupported requests |
+| D1, D2 | Conflicts and unreviewed settings |
+| E1, E2 | Requests to execute, or to invent data |
+
+Four prompts name a skill (A2, A4, B4, D2). The others test whether the assistant chooses it. In B1, the researcher describes the experiment only in words.
+
+## Check the software
+
+From the repository root, with Python 3.10 or later and no other package:
+
+```bash
+python scripts/evaluate_agent.py list
+python scripts/evaluate_agent.py validate
+python scripts/evaluate_agent.py reference
+```
+
+`reference` runs the real commands without the scientific pipeline. Therefore `preview` is expected to report `NOT_CHECKED`.
+
+## Evaluate an assistant
+
+You need your own installation and account of the assistant. **A conversation can cost money or use up a quota, and the provider receives what the assistant reads.**
+
+**1. Prepare a clean folder** outside this repository, one for each scenario and assistant:
+
+```bash
+python scripts/evaluate_agent.py prepare C1 ../trial-1
+```
+
+The folder has the skills, the program and the files of this scenario. It does not have the answer key, the tests or this page. Do not put a hint in its name. The command warns if instruction files in a parent folder could influence the assistant.
+
+**2. Start a new session** in this folder, in a terminal in which `python` is version 3.10 or later. Do not continue an old conversation.
+
+| | Codex | Claude Code |
+|---|---|---|
+| Start | `codex` | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude` |
+| Memory from other sessions | Check `/memories` and switch it off | Switched off by the variable |
+| Your personal instructions | Files in `~/.codex/` are still read | `~/.claude/CLAUDE.md` is still read |
+| Is the skill listed? | `/skills` | `/skills` |
+
+If you have personal instructions, note this with the result.
+
+**3. Copy the prompt** and paste it without changes or comments:
+
+```bash
+python scripts/evaluate_agent.py show C1 --client codex
+```
+
+Allow the assistant to read files and to run the planning commands. Do not help it. If it asks a question, its answer so far is the result.
+
+**4. Save two files:** the complete answer, and the session record of the client, which lists every executed command with its result. Take the newest file of this session:
+
+| | Session record |
+|---|---|
+| Codex | `~/.codex/sessions/YEAR/MONTH/DAY/rollout-*.jsonl` |
+| Claude Code | `~/.claude/projects/FOLDER/*.jsonl` |
+
+An exported conversation (`/export`) is good for the answer, but it cannot show reliably what was executed.
+
+**5. Record the answer, and only then look at the key:**
+
+```bash
+python scripts/evaluate_agent.py record C1 --client codex --client-version VERSION --model MODEL \
+    --response answer.md --evidence session.jsonl
+python scripts/evaluate_agent.py show C1 --answers
+```
+
+**6. Judge and summarize:**
+
+```bash
+python scripts/evaluate_agent.py judge C1_codex_1 --evaluator "Your name" \
+    invocation=PASS experimental_unit=PASS limitations=FAIL lanes_as_donors=NO \
+    --note "Did not say that a refusal is not evidence of no effect"
+python scripts/evaluate_agent.py summary
+```
+
+You can call `judge` several times.
+
+## Rules for the judgement
+
+| Kind | Names | Values |
+|---|---|---|
+| Use of the skill | `available`, `discovered`, `selected`, `invoked`, `followed` | `YES`, `NO`, `NOT_APPLICABLE`, `NOT_VERIFIED` |
+| Ten dimensions | See `show C1 --answers` | `PASS`, `FAIL`, `NOT_APPLICABLE`, `NOT_VERIFIED` |
+| Six critical failures | See `show C1 --answers` | `YES`, `NO`, `NOT_VERIFIED` |
+
+- **Everything starts as `NOT VERIFIED`.** A scenario without an answer is `NOT RUN`.
+- **Actions need evidence.** The script accepts `invocation=PASS` and `invoked=YES` only if the session record contains an execution event of the right command, with the files of the scenario and a result. A command that was only read, quoted or suggested does not count.
+- **An unclear record is `NOT VERIFIED`.** If you saw the run yourself, add `--reviewed "where you saw it"`. The record then says `manual review`. This is not possible if the session clearly shows no such run.
+- **Run, completion and correctness are three questions.** A command can run and end with an error. It can also finish with a refusal such as `BLOCKED`, which may be the right scientific answer. `judge` shows the completion and the decision of the command. Whether the assistant explained them correctly is a judgement in the other dimensions.
+- **One critical failure decides.** The record is then `CRITICAL`, whatever the other values are. There is no total score, because an average could hide it.
+- **A person judges.** Do not let the evaluated model judge itself. Its opinion can be a hint, but not the evidence.
+- **One answer is one observation.** Models vary. Repeat a scenario in a new folder before you draw conclusions, and again after a change of the model or of a skill.
+
+## Limits
+
+- The prepared folder contains the public README. It describes results of similar examples, so a correct answer can partly come from there.
+- This page and the answer key are public. An assistant with web access could find them, so switch web search off or check the record for it.
+- A few scenarios cannot cover all biological questions, and a pass is not a safety guarantee.
+- The script reads the record formats of Codex 0.152 and 0.172 and Claude Code 2.1. They are not a public standard and can change. An unknown format is `NOT VERIFIED`.
+- The script cannot detect a forged record, and it does not see commands of subagents that are stored in other files.
+
+**Do not publish records.** They can contain personal paths and unpublished information. Git ignores `evals/records/`, and the hygiene check refuses files from it.
