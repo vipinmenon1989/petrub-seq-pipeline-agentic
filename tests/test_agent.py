@@ -218,7 +218,10 @@ assert not {"perturbseq_pipeline", "scanpy", "anndata"} & set(sys.modules)
 """
     files = sorted(str(path) for path in (ROOT / "examples").glob("*.json"))
     done = subprocess.run(
-        [sys.executable, "-B", "-c", script, *files], env={"PYTHONPATH": str(ROOT / "src")}, capture_output=True, text=True
+        [sys.executable, "-B", "-c", script, *files],
+        env={"PYTHONPATH": str(ROOT / "src")},
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.count('"current": "AWAITING_APPROVAL"') == 2
