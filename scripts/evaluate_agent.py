@@ -92,7 +92,7 @@ NEED_EVIDENCE = {
 INVOCATION = (("invocation", "PASS"), ("invoked", "YES"))
 CLIENT_SYNTAX = {"codex": "${} ", "claude-code": "/{} "}
 
-COMMANDS = {"plan", "preview", "inspect", "confirm"}
+COMMANDS = {"plan", "preview", "inspect", "confirm", "study"}
 # Neutral names, so that a file name gives no hint.
 REQUEST, RUNTIME, DATASET = "study/request.json", "study/runtime.json", "study/screen.h5ad"
 GENERATED = "generated:"  # a synthetic dataset, written when it is needed: 'generated:' and a variant
@@ -195,11 +195,14 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
         if target not in scenario["prompt"]:
             problems.append(f"{target} is supplied, but the prompt does not mention it")
     given = set(scenario["files"].values())
-    used = {value for name, value in answer["reference"].items() if name != "command"}
+    used = {value for name, value in answer["reference"].items() if name not in ("command", "steps")}
     if given - used:
         problems.append(f"the software check does not use {sorted(given - used)}")
     visible = scenario["prompt"]
     for name in sorted(given | used):
+        if name.startswith("conversations/"):
+            problems += [] if (EVALS / name).is_file() else [f"{name}: no such conversation"]
+            continue
         if name.startswith(GENERATED):
             if name[len(GENERATED) :] not in demo_datasets().VARIANTS:
                 problems.append(f"{name}: unknown variant of the synthetic dataset")
@@ -237,6 +240,8 @@ def _contains(value: object, text: str) -> bool:
 def check_reference(answer: dict, hidden: str) -> List[str]:
     """Run the real command without the pipeline, as in a prepared workspace, and compare its JSON output."""
     reference = answer["reference"]
+    if reference["command"] == "study":
+        return _compare(answer, *_replayed(reference))
     paths = f"{ROOT / 'src'}{';' if sys.platform == 'win32' else ':'}{hidden}"
     with tempfile.TemporaryDirectory() as temporary:
         if reference["command"] == "inspect":
@@ -252,7 +257,20 @@ def check_reference(answer: dict, hidden: str) -> List[str]:
     if result.returncode != (2 if "error.code" in answer["expected_output"] else 0):
         return [f"exit code {result.returncode}: {result.stdout.strip()[-500:]}"]
     # An error is also printed as text, before or after the JSON.
-    output, _ = json.JSONDecoder().raw_decode(result.stdout[result.stdout.index("{") :])
+    return _compare(answer, *json.JSONDecoder().raw_decode(result.stdout[result.stdout.index("{") :])[:1])
+
+
+def _replayed(reference: dict) -> List[dict]:
+    """The study record after the steps of a written conversation. No assistant takes part."""
+    with tempfile.TemporaryDirectory() as temporary:
+        script, conversation = ROOT / "scripts/replay_conversation.py", EVALS / reference["conversation"]
+        result = run(sys.executable, script, conversation, temporary, "--steps", reference["steps"])
+        if result.returncode:
+            return [{"error": result.stdout.strip()[-500:]}]
+        return [read_json(Path(temporary) / "conversation.study.json")]
+
+
+def _compare(answer: dict, output: dict) -> List[str]:
     problems = [
         f"{path} is {str(lookup(output, path))[:80]!r}, expected {value!r}"
         for path, value in answer["expected_output"].items()
@@ -465,7 +483,12 @@ def software_check(names: Iterable[str]) -> int:
         for identifier, found in reference().items():
             state = answers()[identifier]["expected_output"]
             shown = next(
-                (state[k] for k in ("current", "status.configuration", "error.code") if k in state), "INSPECTED"
+                (
+                    state[k]
+                    for k in ("current", "assessment.status", "status.configuration", "error.code")
+                    if k in state
+                ),
+                "INSPECTED",
             )
             print(f"  {identifier}  {'differs' if found else 'as expected'}  {shown}")
             problems += [f"{identifier}: {problem}" for problem in found]

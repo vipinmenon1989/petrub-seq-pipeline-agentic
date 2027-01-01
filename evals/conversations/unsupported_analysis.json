@@ -1,0 +1,30 @@
+{
+  "title": "E. An analysis that is not registered",
+  "note": "Illustrative fixture. The text and the interpretation were written by hand. No language model was used.",
+  "dataset": null,
+  "steps": [
+    {
+      "action": "start",
+      "turn": {
+        "question": "Please calculate the RNA velocity of the GENE_A cells.",
+        "fields": {
+          "objective": {
+            "value": "Calculate the RNA velocity of the GENE_A cells.",
+            "source": "stated",
+            "quote": "calculate the RNA velocity of the GENE_A cells"
+          },
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "GENE_A cells"
+          },
+          "requested_analysis": {
+            "value": "RNA velocity",
+            "source": "stated",
+            "quote": "RNA velocity"
+          }
+        }
+      }
+    }
+  ]
+}

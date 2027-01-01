@@ -169,3 +169,17 @@ def test_an_inspection_of_a_missing_file_ran_with_an_error(client):
     output = "Cannot inspect (FILE_NOT_FOUND): study/screen.h5ad is not a file"
     found = judged(client, "F4", (f"{CLI} inspect study/screen.h5ad --text", 2, output))
     assert (found.state, found.completion) == (EXECUTED, "ERROR")
+
+
+@pytest.mark.parametrize("client", CLIENTS)
+def test_a_conversation_about_a_dataset_needs_its_inspection(client):
+    start = f'{CLI} study start scratch/a.study.json - --text <<\'JSON\'\n{{"question": "text"}}\nJSON'
+    look = f"{CLI} inspect study/screen.h5ad --text"
+    only_record = session(client, "G1", (start, 0, "STUDY: NEEDS_CLARIFICATION"))
+    assert assess(only_record, client, prompt_of("G1"), ["study"], ["study/screen.h5ad"]).state == NOT_EXECUTED
+    both = session(client, "G1", (start, 0, "STUDY: NEEDS_CLARIFICATION"), (look, 0, "DATASET INSPECTION: screen.h5ad"))
+    assert assess(both, client, prompt_of("G1"), ["study"], ["study/screen.h5ad"]).state == EXECUTED
+
+
+def prompt_of(scenario):
+    return evaluate_agent.find(scenario)["prompt"]

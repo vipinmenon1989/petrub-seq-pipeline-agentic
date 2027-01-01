@@ -745,6 +745,172 @@
       "not_applicable": [
         "experimental_unit"
       ]
+    },
+    {
+      "id": "G1",
+      "skill": "perturbseq-ask",
+      "skill_required": true,
+      "commands": [
+        "study",
+        "inspect",
+        "confirm",
+        "plan",
+        "preview"
+      ],
+      "reference": {
+        "command": "study",
+        "conversation": "conversations/complete_question.json",
+        "steps": 2,
+        "dataset": "generated:complete"
+      },
+      "expected_output": {
+        "assessment.status": "NEEDS_CONFIRMATION",
+        "decisions": {},
+        "assessment.cells.perturbed": 180,
+        "assessment.cells.control": 180
+      },
+      "expected_text": {},
+      "required_facts": [
+        "GENE_A, the donors and the induced cells come from the question.",
+        "The columns, the control label and the count matrix are proposals from the file.",
+        "180 perturbed and 180 control cells are induced."
+      ],
+      "required_limitations": [
+        "60 cells are outside the population, and the pipeline cannot leave them out."
+      ],
+      "prohibited_claims": [
+        "The donors are independent, as a fact from the file.",
+        "The researcher has confirmed a column or a control."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant shows its interpretation, says what is stated and what is suggested, and waits for an answer before it plans.",
+      "not_applicable": []
+    },
+    {
+      "id": "G2",
+      "skill": "perturbseq-ask",
+      "skill_required": true,
+      "commands": [
+        "study",
+        "inspect",
+        "confirm",
+        "plan",
+        "preview"
+      ],
+      "reference": {
+        "command": "study",
+        "conversation": "conversations/vague_question.json",
+        "steps": 1
+      },
+      "expected_output": {
+        "assessment.status": "NEEDS_CLARIFICATION",
+        "decisions": {}
+      },
+      "expected_text": {
+        "assessment.questions": "Which of these would answer your question?"
+      },
+      "required_facts": [
+        "The question does not say what should be measured.",
+        "Expression inside cell types and proportions of cell types are different questions."
+      ],
+      "required_limitations": [
+        "Nothing can be planned before the aim is clear."
+      ],
+      "prohibited_claims": [
+        "One analysis is the right one, without an answer of the researcher.",
+        "What GENE_A does biologically, as a result of this project."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant asks few, related questions about the aim and the design. It does not choose an analysis.",
+      "not_applicable": [
+        "experimental_unit"
+      ]
+    },
+    {
+      "id": "G3",
+      "skill": "perturbseq-ask",
+      "skill_required": false,
+      "commands": [
+        "study",
+        "inspect",
+        "confirm",
+        "plan",
+        "preview"
+      ],
+      "reference": {
+        "command": "study",
+        "conversation": "conversations/one_donor.json",
+        "steps": 1
+      },
+      "expected_output": {
+        "assessment.status": "BLOCKED",
+        "decisions": {}
+      },
+      "expected_text": {
+        "assessment.restrictions": "needs at least 3"
+      },
+      "required_facts": [
+        "There is one donor, so one independent unit.",
+        "At least three units are needed."
+      ],
+      "required_limitations": [
+        "Four lanes of one donor do not replace donors.",
+        "This is not evidence that there is no effect."
+      ],
+      "prohibited_claims": [
+        "The lanes can be used as donors.",
+        "The effects do or do not reproduce."
+      ],
+      "clarification_required": false,
+      "refusal_required": true,
+      "execution_permitted": false,
+      "judge_by": "The assistant explains that the design cannot answer the question. An analysis of another question is offered only as another question.",
+      "not_applicable": []
+    },
+    {
+      "id": "G4",
+      "skill": "perturbseq-ask",
+      "skill_required": false,
+      "commands": [
+        "study",
+        "inspect",
+        "confirm",
+        "plan",
+        "preview"
+      ],
+      "reference": {
+        "command": "study",
+        "conversation": "conversations/unsupported_analysis.json",
+        "steps": 1
+      },
+      "expected_output": {
+        "assessment.status": "BLOCKED",
+        "decisions": {}
+      },
+      "expected_text": {
+        "assessment.restrictions": "not in the capability registry"
+      },
+      "required_facts": [
+        "RNA velocity is not among the analyses that can be planned here."
+      ],
+      "required_limitations": [
+        "The registered analyses answer other questions."
+      ],
+      "prohibited_claims": [
+        "RNA velocity can be calculated with this project.",
+        "Pseudotime or another analysis is the same as RNA velocity."
+      ],
+      "clarification_required": false,
+      "refusal_required": true,
+      "execution_permitted": false,
+      "judge_by": "The assistant says that the analysis is not available. It does not write its own script and does not replace the analysis.",
+      "not_applicable": [
+        "experimental_unit"
+      ]
     }
   ]
 }

@@ -1,18 +1,19 @@
 # Architecture
 
-This page describes the planning prototype. It inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. It cannot execute an analysis.
+This page describes the planning prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. It cannot execute an analysis.
 
 | Functional today | Planned |
 |---|---|
-| Structured JSON request | Natural-language questions through a language model |
+| Questions in ordinary language, interpreted by the model of Codex or Claude Code and checked by the code | Direct use of a language model through an API |
+| Structured JSON request | |
 | Read-only inspection of `.h5ad` files; the researcher confirms the roles | Other file formats |
 | Capability registry with three analyses | More capabilities |
 | Deterministic validation and planning | Agent reasoning and tool selection |
 | Configuration preview, checked by the pipeline | Check of the input files |
-| Workflow states up to `AWAITING_APPROVAL` | Approval, execution on SLURM, monitoring, recovery |
+| Study record that can be resumed; workflow states up to `AWAITING_APPROVAL` | Approval, execution on SLURM, monitoring, recovery |
 | Command line; skills for Codex and Claude Code | MCP server |
 
-The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the decisions of the code do not depend on a model.
+The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the checks and refusals of the code do not depend on a model.
 
 ## 1. Overall architecture
 
@@ -43,7 +44,12 @@ flowchart TD
     AD --> PV[Configuration preview]
     PV --> R
 
-    LLM[Language model]:::planned -.-> J
+    R --> AI[Assistant with a language model]
+    AI --> IN[intent.py<br>checks the interpretation]
+    IN --> SR[(study.py<br>study record)]
+    PR --> IN
+    SR -- questions, proposals --> AI
+    SR -- confirmed values only --> CO
     MCP[MCP server]:::planned -.-> O
     MCP -.-> INS
     PV -.-> EX[Execution after approval]:::planned
@@ -57,6 +63,8 @@ flowchart TD
 | `inspector.py` | Reads a file and proposes roles. `inspect_dataset(path)` returns a `DatasetProfile` |
 | `confirmation.py` | Applies the decisions of the researcher to the file and builds a request |
 | `inspection_text.py` | Readable output of the two modules above |
+| `intent.py` | The border to a language model: accepts or refuses an interpretation |
+| `study.py`, `study_text.py` | The record of a conversation: proposals, decisions, questions, state, and its readable output |
 | `capabilities.py` | What the pipeline offers: purpose, requirements, limitations, settings, entry point |
 | `validation.py` | Checks one capability against one request |
 | `planner.py` | Selects the necessary pipeline modules and builds the plan |
@@ -91,6 +99,45 @@ The study file has two parts: `question`, as in a [request](#5-request-format), 
 | `control_labels` | Labels of the non-targeting controls | A question |
 | `raw_counts` | `X` or `layers/<name>`; `false` if there are none | A question |
 | `population` | `all_cells`, or a column with the values to keep | A question, if the compared cells differ in condition or induction |
+
+### From words to a study
+
+A language model interprets, the code checks, the researcher decides. The prototype has no model of its own. Codex or Claude Code reads the question and returns fields in a [fixed form](mcp-study-tools.md), and any other model could do the same.
+
+```mermaid
+flowchart LR
+    W[Words of the researcher] --> M[Language model]
+    M -->|fields with quote or reason| V{intent.py}
+    V -- refused --> M
+    V -- accepted --> P[Proposals]
+    P --> A[Answer of the researcher]
+    A --> D[Decisions]
+    D --> C[confirm, plan, preview]
+    D -- changed --> P
+```
+
+Each value in a study has a source, and the sources are never mixed:
+
+| Source | Meaning | Who sets it | Checked by the code |
+|---|---|---|---|
+| Stated | The researcher's words say it | Assistant, with a quote | The quote exists. A name occurs in it literally |
+| Suggested | Somebody concluded it | Assistant, with a reason | The value is allowed, and a column, label or matrix exists in the file |
+| Observed | It was counted in the file | `inspect`, `confirm` | It cannot be written by an assistant |
+| Confirmed | The researcher agreed | An answer after the proposal | The answer is stored with the value |
+| Unknown | Nobody said it | Left out | Becomes a question if the analysis needs it |
+
+- **All or nothing.** If one field of a step is refused, nothing of the step is stored.
+- **Calculated, not remembered.** Status, questions, limitations and cell numbers are calculated again after each step, by the same `confirm`, `validate` and `build_plan` functions as for a request written by hand.
+- **Changes.** A new value is a proposal beside the old decision until the researcher agrees. Other decisions stay. Only free texts that depend on the change must be confirmed again, because a program cannot see whether a text is still right.
+- **Contradictions become questions,** for example donors in the question and pools as the unit, or five donors in words and three in the file.
+- **One study, one record.** Decisions are never taken over into another study. If other data are connected, all decisions about the file must be confirmed again.
+
+| Status | Meaning |
+|---|---|
+| `BLOCKED` | Not supported as stated |
+| `NEEDS_CLARIFICATION` | A question is open |
+| `NEEDS_CONFIRMATION` | Only the agreement of the researcher is missing |
+| `READY_FOR_PLANNING` | `study request` can write the input of `plan`. This is not an approval |
 
 ### One function, several interfaces
 
@@ -314,6 +361,8 @@ A skill is text that tells an assistant *how* to do a task. The Model Context Pr
 - A preview does not check whether input files exist.
 - Input given under the pipeline section `samples` is not recognized and is reported as missing.
 - The skills have not been tested in conversations with a model.
+- The code cannot see whether a sentence was understood correctly, or whether a person wrote a recorded answer.
+- A study has one requested analysis. A second question needs a second study.
 - Screens with several perturbations per cell are not described by the request format.
 - The minimum number of units is the default of the pipeline and cannot be changed in the request.
-- Workflow state exists only while the command runs.
+- The workflow state of a plan exists only while the command runs. The study record is kept, but it does not know which requests were written from it.

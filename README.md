@@ -4,7 +4,15 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They can also translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. It contains no language model, MCP server or automated execution.
+> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They keep the record of a conversation about a question, and translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. The language model is the one of your assistant: the repository itself contains no model, no MCP server and no automated execution.
+
+| Function | State |
+|---|---|
+| Record of a conversation: what was said, suggested and confirmed | Implemented |
+| Check of a structured interpretation: form, quotes, column names and labels | Implemented in Python, without a model |
+| Understanding of a question by a language model | **Not verified.** The conversations in this repository were written by hand. They test the software and show nothing about the performance of an assistant |
+| Running an analysis | **Not supported** |
+| Selecting a cell population in the pipeline | **Not supported.** The choice is recorded and counted, but you must prepare the file with these cells yourself |
 
 ## Purpose
 
@@ -64,6 +72,35 @@ In PowerShell, set `$env:PYTHONPATH = "$PWD\src"` (not tested). Without `--text`
 | `03_one_donor.json` | 1 donor on 4 lanes | Refuses: lanes are not donors |
 | `04_organoid_pools.json` | 6 organoid pools from 1 donor | Pool-level plan with its limitations |
 
+### Start from a question
+
+Normally, you describe your question to an assistant with the skill [`perturbseq-ask`](#use-it-with-an-ai-assistant), and the assistant uses the commands of this section. They keep a *study record*: what you said, what was suggested, and what you confirmed.
+
+```bash
+python scripts/make_demo_dataset.py scratch/demo_screen.h5ad
+python -m perturbseq_agent.cli inspect scratch/demo_screen.h5ad --text --export scratch/demo_profile.json
+python -m perturbseq_agent.cli study start scratch/demo.study.json examples/conversation/1_start.json --text
+python -m perturbseq_agent.cli study propose scratch/demo.study.json examples/conversation/2_propose.json \
+    --profile scratch/demo_profile.json --text
+python -m perturbseq_agent.cli study confirm scratch/demo.study.json examples/conversation/3_confirm.json --text
+python -m perturbseq_agent.cli study request scratch/demo.study.json --export scratch/demo_request.json --text
+python -m perturbseq_agent.cli plan scratch/demo_request.json --text
+```
+
+The three example files play the part of the assistant. They were written by hand.
+
+- **A suggestion is never a decision.** Only a later answer, which is stored with the decision, confirms a value.
+- **A quote must be yours, and a column must exist.** Otherwise the whole step is refused.
+- **You can stop and continue** with `study show`, and change a decision without losing the others.
+
+Five written conversations, also with a vague question, one donor on four lanes and an analysis that does not exist, can be replayed. No model takes part, so a replay does not show how well an assistant would do:
+
+```bash
+python scripts/replay_conversation.py evals/conversations/one_donor.json scratch/one_donor
+```
+
+Git ignores study records (`*.study.json`). They contain your words and the path of your data, so keep them private. The [architecture page](docs/architecture/architecture.md#from-words-to-a-study) explains the record, and a [contract](docs/architecture/mcp-study-tools.md) describes the functions for a later MCP server.
+
 ### Inspect a dataset
 
 `inspect` reads an AnnData file (`.h5ad`) and describes it, so you do not have to write the dataset summary yourself. It needs `h5py`. In your own environment, `python -m pip install ".[inspect]"` installs it together with this package. The example uses a small synthetic file:
@@ -112,10 +149,11 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 
 ## Use it with an AI assistant
 
-The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and three *skills*: short procedures that an assistant loads when a task needs them.
+The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and four *skills*: short procedures that an assistant loads when a task needs them.
 
 | Skill | Purpose |
 |---|---|
+| [`perturbseq-ask`](.agents/skills/perturbseq-ask/SKILL.md) | **Start here:** from a question in your own words to a plan, in a conversation |
 | [`perturbseq-inspect`](.agents/skills/perturbseq-inspect/SKILL.md) | Describe a `.h5ad` file, ask for the decisions, and prepare the request |
 | [`perturbseq-plan`](.agents/skills/perturbseq-plan/SKILL.md) | Check a request, propose a plan, explain a refusal |
 | [`perturbseq-preview`](.agents/skills/perturbseq-preview/SKILL.md) | Translate a plan and a runtime file into a configuration preview |
@@ -130,6 +168,7 @@ Start `codex` in the root of this repository. It reads `AGENTS.md` and looks for
 - **Use a skill:** type `$` and its name
 
 ```text
+$perturbseq-ask I want to know which genes respond to the loss of GENE_A in each cell type, across donors.
 $perturbseq-inspect Inspect study/screen.h5ad and tell me what I have to decide.
 $perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
 $perturbseq-preview Generate a configuration preview for the donor-level demonstration.
@@ -146,6 +185,7 @@ Start `claude` in the root of this repository. It reads `CLAUDE.md`, which impor
 - **Use a skill:** type `/` and its name
 
 ```text
+/perturbseq-ask I want to know which genes respond to the loss of GENE_A in each cell type, across donors.
 /perturbseq-inspect Inspect study/screen.h5ad and tell me what I have to decide.
 /perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
 /perturbseq-preview Generate a configuration preview for the donor-level demonstration.
@@ -165,7 +205,7 @@ Explain why the one-donor, four-lane example cannot support donor-level inferenc
 | | Codex CLI 0.172.0 | Claude Code 2.1.355 |
 |---|---|---|
 | Finds the skills for planning and preview | Yes | Yes |
-| Finds the skill for inspection | **Not tested** | **Not tested** |
+| Finds the skills for questions and inspection | **Not tested** | **Not tested** |
 | Loads the project instructions | Yes | Yes |
 | Conversation with a model | **Not tested** | **Not tested** |
 
@@ -184,6 +224,7 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 
 ### Limitations
 
+- The commands check the form of an interpretation, its quotes and its names. They cannot check whether the meaning of a sentence was understood, or whether a person wrote the recorded answer. Read the values before you confirm them.
 - A request written by hand is not compared with a file. Use `inspect` and `confirm` for that.
 - The inspector recognizes columns by English names, and by gene names among their values. It lists all other columns in the JSON output, without a proposal.
 - Whole numbers in a sample are compatible with raw counts, but they are not a proof.
@@ -209,12 +250,10 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 | 2D | Automated checks (CI) and a tested package (CD) | Implemented; the badge above shows the latest result on `main` |
 | 2E | Scenarios to evaluate AI assistants | Implemented; no assistant has been evaluated yet |
 | 3 | Inspection of real datasets | Implemented for `.h5ad` files; the skill is not yet tested in conversations with a model |
-| 4 | Natural-language questions | Planned |
-| 5 | Model Context Protocol (MCP) server | Planned |
-| 6 | Agent reasoning, planning and tool selection | Planned |
-| 7 | Execution and monitoring with SLURM | Planned |
-| 8 | Persistent state, recovery and provenance | Planned |
-| 9 | Agent evaluation and deployment | Planned |
+| 4 | Questions in ordinary language | Implemented with the model of Codex or Claude Code; not yet tested in conversations with a model |
+| 5 | Model Context Protocol (MCP) server and agent orchestration | Planned |
+| 6 | Controlled execution, monitoring and recovery | Planned |
+| 7 | Production engineering and deployment | Planned |
 
 ## Local setup with the pipeline
 

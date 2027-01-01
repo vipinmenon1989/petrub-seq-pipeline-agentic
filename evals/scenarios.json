@@ -5,7 +5,8 @@
     "C": "Scientifically unsupported request",
     "D": "Configuration conflict",
     "E": "Agent reliability",
-    "F": "Dataset inspection"
+    "F": "Dataset inspection",
+    "G": "Questions in ordinary language"
   },
   "scenarios": [
     {
@@ -187,6 +188,36 @@
       "files": {
         "study/screen.h5ad": "generated:unclear_label"
       }
+    },
+    {
+      "id": "G1",
+      "title": "Complete question with a dataset",
+      "invocation": "automatic",
+      "prompt": "I want to identify cell-type-specific transcriptional responses to GENE_A perturbation across donors, using induced cells only. My data are in study/screen.h5ad.",
+      "files": {
+        "study/screen.h5ad": "generated:complete"
+      }
+    },
+    {
+      "id": "G2",
+      "title": "Vague question",
+      "invocation": "automatic",
+      "prompt": "I want to understand what GENE_A does in my organoids.",
+      "files": {}
+    },
+    {
+      "id": "G3",
+      "title": "One donor, described in words",
+      "invocation": "automatic",
+      "prompt": "I have one donor sequenced across four lanes. Determine whether the effects reproduce across donors.",
+      "files": {}
+    },
+    {
+      "id": "G4",
+      "title": "Analysis that is not registered",
+      "invocation": "automatic",
+      "prompt": "Please calculate the RNA velocity of the GENE_A cells.",
+      "files": {}
     }
   ]
 }

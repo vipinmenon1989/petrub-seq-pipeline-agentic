@@ -10,7 +10,7 @@ import pytest
 from perturbseq_agent import cli
 
 ROOT = Path(__file__).parents[1]
-NAMES = ("perturbseq-inspect", "perturbseq-plan", "perturbseq-preview")
+NAMES = ("perturbseq-ask", "perturbseq-inspect", "perturbseq-plan", "perturbseq-preview")
 SKILLS = [ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude") for name in NAMES]
 DOCUMENTS = [ROOT / "AGENTS.md", ROOT / "README.md", *SKILLS]
 
@@ -62,12 +62,15 @@ def test_references_exist_and_no_personal_path_is_needed(path):
 def test_documented_commands_work(path, monkeypatch, capsys, tmp_path):
     (tmp_path / "examples").symlink_to(ROOT / "examples")
     (tmp_path / "scratch").mkdir()
-    make_demo_dataset.write(tmp_path / "scratch" / "synthetic_screen.h5ad")
     monkeypatch.chdir(tmp_path)  # some commands write files
     blocks = re.findall(r"```bash\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL)
     lines = "".join(blocks).replace("\\\n", " ").splitlines()
-    commands = [line.split("perturbseq_agent.cli ", 1)[1] for line in lines if "perturbseq_agent.cli " in line]
-    assert commands or path.parts[-4] == ".claude"
-    for command in commands:
+    assert any("perturbseq_agent.cli " in line for line in lines) or path.parts[-4] == ".claude"
+    for line in lines:
+        if "make_demo_dataset.py " in line:
+            make_demo_dataset.write(tmp_path / line.split("make_demo_dataset.py ", 1)[1])
+        if "perturbseq_agent.cli " not in line:
+            continue
+        command = line.split("perturbseq_agent.cli ", 1)[1]
         assert cli.main(shlex.split(command)) == 0, command
         assert capsys.readouterr().out

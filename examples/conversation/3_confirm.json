@@ -1,0 +1,15 @@
+{
+  "message": "Yes, that is right, also with the uninduced cells.",
+  "accept": [
+    "objective",
+    "perturbation",
+    "comparison_population",
+    "cell_type_specific",
+    "requested_analysis",
+    "columns.target_gene",
+    "columns.cell_type",
+    "control_population",
+    "control_labels",
+    "population"
+  ]
+}

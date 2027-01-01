@@ -1,10 +1,12 @@
-"""Command line: ``python -m perturbseq_agent.cli plan request.json``, or ``preview``."""
+"""Command line: ``python -m perturbseq_agent.cli plan request.json``; ``--help`` lists the other commands."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, List, Optional
@@ -13,10 +15,14 @@ from .capabilities import CAPABILITIES
 from .confirmation import confirm, read_profile, read_study
 from .inspection_text import confirmation_text, profile_text, sections
 from .inspector import InspectionError, inspect_dataset
+from .intent import IntentError, interpretation_schema
 from .orchestrator import run
 from .pipeline_adapter import preview
 from .schemas import ConfigurationPreview, SchemaError, read_request, read_runtime
 from .state import WorkflowState
+from .study import StudyRecord, confirm_decisions, planning_request, propose, read_record, refreshed
+from .study import start_study
+from .study_text import study_text
 
 
 def _summary(workflow: WorkflowState) -> str:
@@ -116,6 +122,103 @@ def _read_dataset(args: argparse.Namespace) -> int:
     return 0
 
 
+RECORD_SUFFIX = ".study.json"  # Git ignores these files
+
+
+def _save(record: StudyRecord, path: Path) -> None:
+    """Replace the record in one step, so an interruption leaves the old or the new one. Only the user can read it."""
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(json.dumps(asdict(record), indent=2, ensure_ascii=False) + "\n")
+        os.replace(name, path)
+    except BaseException:
+        os.unlink(name)
+        raise
+
+
+def _change_study(args: argparse.Namespace) -> StudyRecord:
+    """Read the record and the turn, call one function of ``study.py``, and save the result if it was accepted."""
+    if args.action == "start":
+        if not args.record.name.endswith(RECORD_SUFFIX):
+            raise SchemaError(f"the name of a study record must end with {RECORD_SUFFIX!r}, so that Git ignores it")
+        if args.record.exists():
+            raise FileExistsError(f"{args.record} exists. Use 'study show' to continue it, or choose a new name")
+        record = None
+    else:
+        record = read_record(_read_json(args.record))
+    path = getattr(args, "profile", None)
+    path = str(path.resolve()) if path else None
+    known = path or (record.dataset["profile"] if record and record.dataset else None)
+    profile = read_profile(_read_json(Path(known))) if known else None
+    if args.action in ("show", "request"):
+        if args.action == "request":
+            args.content = planning_request(record, profile)
+        return refreshed(record, profile)
+    turn = json.loads(sys.stdin.read()) if str(args.turn) == "-" else _read_json(args.turn)
+    if args.action == "confirm":
+        record = confirm_decisions(record, turn, profile)
+    elif args.action == "propose":
+        record = propose(record, turn, profile, path)
+    else:
+        if not isinstance(turn, dict):
+            raise SchemaError("a turn must be a JSON object")
+        rest = {name: value for name, value in turn.items() if name != "question"}
+        record = start_study(turn.get("question"), rest, profile, path)
+    _save(record, args.record)
+    return record
+
+
+def _study(args: argparse.Namespace) -> int:
+    """The conversation record. Writes only the record itself, and the request if --export names a new file."""
+    if args.action == "schema":
+        print(json.dumps(interpretation_schema(), indent=2))
+        return 0
+    try:
+        record = _change_study(args)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, SchemaError, InspectionError) as error:
+        code = getattr(error, "code", "INVALID_INPUT" if isinstance(error, ValueError) else "FILE_NOT_USABLE")
+        issues = [asdict(issue) for issue in error.issues] if isinstance(error, IntentError) else []
+        if not args.text:
+            print(json.dumps({"error": {"code": code, "message": str(error), "issues": issues}}, indent=2))
+        print(f"Cannot {args.action} the study ({code}), nothing was changed: {error}", file=sys.stderr)
+        return 2
+    if args.action != "request":
+        print(study_text(record) if args.text else json.dumps(asdict(record), indent=2, ensure_ascii=False))
+        return 0
+    content = json.dumps(args.content, indent=2, ensure_ascii=False)
+    try:
+        with open(args.export, "x", encoding="utf-8") as handle:
+            handle.write(content + "\n")
+    except OSError as error:
+        print(f"No file written: {error}", file=sys.stderr)
+        return 1
+    print(f"Wrote {args.export}, the input of 'plan' and 'preview'. Nothing was run." if args.text else content)
+    return 0
+
+
+def _add_study_commands(commands: Any) -> None:
+    study = commands.add_parser("study", help="keep the record of a conversation about a biological question")
+    actions = study.add_subparsers(dest="action", required=True)
+    for name, text in {
+        "start": "create a record from the question, as JSON with 'question', 'fields' and 'questions'",
+        "propose": "check and add an interpretation, as JSON with 'message', 'fields' and 'questions'",
+        "confirm": "apply an answer of the researcher, as JSON with 'message' and 'accept', 'set' or 'withdraw'",
+        "show": "print the present state, to resume a study",
+        "request": "write the input of 'plan', when everything is confirmed",
+    }.items():
+        action = actions.add_parser(name, help=text)
+        action.add_argument("record", type=Path, help=f"the study record, *{RECORD_SUFFIX}")
+        if name in ("start", "propose", "confirm"):
+            action.add_argument("turn", type=Path, help="JSON file, or '-' for standard input")
+        if name in ("start", "propose"):
+            action.add_argument("--profile", type=Path, help="JSON from 'inspect --export'")
+        if name == "request":
+            action.add_argument("--export", type=Path, required=True, metavar="JSON", help="the new request file")
+        action.add_argument("--text", action="store_true", help="print a readable summary instead of JSON")
+    actions.add_parser("schema", help="print the JSON Schema of an interpretation")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Return 0 for every decision, also a refusal; 1 if a file was not written; 2 for unreadable input."""
     parser = argparse.ArgumentParser(prog="perturbseq-agent", description="Plan a Perturb-seq analysis (no execution).")
@@ -137,6 +240,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for command in (look, sure):
         command.add_argument("--text", action="store_true", help="print a readable summary instead of JSON")
         command.add_argument("--export", type=Path, metavar="JSON", help="also write the JSON to a new file")
+    _add_study_commands(commands)
     commands.add_parser("capabilities", help="print the capability registry as JSON")
     args = parser.parse_args(argv)
 
@@ -145,6 +249,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.command in ("inspect", "confirm"):
         return _read_dataset(args)
+    if args.command == "study":
+        return _study(args)
     try:
         question, dataset = read_request(_read_json(args.request))
         runtime = None
