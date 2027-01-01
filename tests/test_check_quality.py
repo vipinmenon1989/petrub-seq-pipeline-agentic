@@ -76,6 +76,31 @@ def test_a_missing_tool_is_not_a_pass(monkeypatch, capsys):
     assert "NOT RUN" in capsys.readouterr().out
 
 
+def test_a_push_names_its_commits_and_a_deleted_branch_has_none():
+    lines = ["refs/heads/a 1a refs/heads/a 00\n", "(delete) 00 refs/heads/b 2b\n"]
+    assert check_quality.pushed_commits(lines) == {"1a": "refs/heads/a"}
+
+
+def test_the_commit_is_checked_and_not_the_working_file(tmp_path):
+    source, copy = tmp_path / "source", tmp_path / "copy"
+    source.mkdir()
+
+    def git(*arguments):
+        return check_quality.git("-c", "user.name=t", "-c", "user.email=t@example.org", *arguments, cwd=source).strip()
+
+    git("init", "--quiet")
+    for text in ("published", "committed"):
+        (source / "file.txt").write_text(text)
+        git("add", "file.txt")
+        git("commit", "--quiet", "-m", text)
+    git("update-ref", "refs/remotes/origin/main", "HEAD~1")
+    (source / "file.txt").write_text("not committed")
+
+    check_quality.snapshot(git("rev-parse", "HEAD"), copy, source)
+    assert (copy / "file.txt").read_text() == "committed"
+    assert check_quality.git("rev-parse", "origin/main", cwd=copy).strip() == git("rev-parse", "HEAD~1")
+
+
 def test_a_broken_check_fails():
     assert check_quality.execute("x", lambda: 1 / 0)[1] == "FAILED"
 

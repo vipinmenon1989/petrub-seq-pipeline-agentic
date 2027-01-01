@@ -1,5 +1,14 @@
 #!/bin/sh
-# Runs the quality checks before a push and stops the push if one fails.
+# Checks the commits of a push and stops the push if a check fails or cannot run.
 # Activate for this clone only:  git config --local core.hooksPath .githooks
+# Optional local settings, for example for the environment of the pipeline (see CONTRIBUTING.md):
+#   git config --local checks.python /path/to/python
+#   git config --local checks.mode standalone
 cd "$(git rev-parse --show-toplevel)" || exit 1
-exec "${PYTHON:-python}" scripts/check_quality.py
+python=${PYTHON:-$(git config --get checks.python)}
+if [ -z "$python" ]; then
+    python=python
+    [ -x .venv/bin/python ] && python=.venv/bin/python
+fi
+mode=$(git config --get checks.mode)
+exec "$python" scripts/check_quality.py --pre-push --mode "${mode:-all}"

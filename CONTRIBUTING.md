@@ -50,7 +50,9 @@ To run the checks automatically before each push, activate the hook for this clo
 git config --local core.hooksPath .githooks
 ```
 
-Git then stops a push if a check fails. Activate the Python environment first, or set `PYTHON` to the interpreter. To switch the hook off: `git config --local --unset core.hooksPath`.
+Git then checks every commit that you push, in a temporary copy. Changes that are not committed do not count. The push stops if a check fails or a tool is missing. Without the pipeline clone, also run `git config --local checks.mode standalone`.
+
+The hook uses `.venv/`, or else the active `python`. If your tests need another environment, name its interpreter once: `git config --local checks.python /path/to/python`. These settings belong to your clone and are not published. Hook files come from the branch that is checked out, so **a push from an older branch without `.githooks/` runs no check**. To check another commit by hand, use `python scripts/check_quality.py --commit <commit>`. To switch the hook off: `git config --local --unset core.hooksPath`.
 
 If `hygiene` reports a file version in a commit, deleting the file in a later commit is not enough, because the history still contains it. Ask the maintainer before you push. A credential that was already pushed must be revoked.
 

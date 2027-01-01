@@ -3,9 +3,10 @@
     python scripts/check_quality.py                     everything, with and without the pipeline
     python scripts/check_quality.py --mode standalone   without the scientific pipeline
     python scripts/check_quality.py --only hygiene      one check
+    python scripts/check_quality.py --commit HEAD       a commit instead of the working files
 
 Exit code 0: no check failed. Exit code 1: at least one failed. A check whose tool is missing is
-reported as NOT RUN, never as passed; if it was named with --only, it fails.
+reported as NOT RUN, never as passed. With --only, --commit or --pre-push, it fails.
 """
 
 from __future__ import annotations
@@ -26,8 +27,9 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
-ROOT = Path(__file__).resolve().parents[1]
-PIPELINE = ROOT / "workspace" / "perturbseq-pipeline"
+HOME = Path(__file__).resolve().parents[1]  # the repository of this script, with the optional .venv
+ROOT = HOME  # what is checked: HOME, or a temporary copy of a commit
+PIPELINE = HOME / "workspace" / "perturbseq-pipeline"
 PIPELINE_COMMIT = "f276c2ad6b6132391b72dc208b053c4e28820a7f"  # also in ci.yml and README.md; a test compares them
 PIPELINE_SKIP = "needs the pipeline clone in workspace/"  # the only accepted reason for a skipped test
 
@@ -64,10 +66,10 @@ CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and
 CLEAN_ENV.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
 
 
-def run(*command: object, cwd: Path = ROOT, **extra_env: str) -> subprocess.CompletedProcess:
+def run(*command: object, cwd: Optional[Path] = None, **extra_env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(part) for part in command],
-        cwd=cwd,
+        cwd=cwd or ROOT,
         env={**CLEAN_ENV, **extra_env},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -76,7 +78,7 @@ def run(*command: object, cwd: Path = ROOT, **extra_env: str) -> subprocess.Comp
     )
 
 
-def git(*arguments: str, cwd: Path = ROOT) -> str:
+def git(*arguments: str, cwd: Optional[Path] = None) -> str:
     result = run("git", *arguments, cwd=cwd)
     if result.returncode:
         raise RuntimeError(f"git {arguments[0]} failed: {result.stdout.strip()}")
@@ -101,10 +103,32 @@ def tool(module: str) -> str:
     """A Python that has the tool: the current one, or the optional tool environment .venv."""
     if find_spec(module):
         return sys.executable
-    for python in (ROOT / ".venv/bin/python", ROOT / ".venv/Scripts/python.exe"):
+    for python in (HOME / ".venv/bin/python", HOME / ".venv/Scripts/python.exe"):
         if python.exists() and run(python, "-c", f"import {module}").returncode == 0:
             return str(python)
     raise NotRun(f"'{module}' is not installed here (see CONTRIBUTING.md)")
+
+
+def snapshot(commit: str, target: Path, source: Path = HOME) -> None:
+    """Check out one commit in a temporary clone. The repository itself is not touched."""
+    git("clone", "--quiet", "--shared", "--no-checkout", str(source), str(target), cwd=target.parent)
+    git("checkout", "--quiet", "--detach", commit, cwd=target)
+    # In the clone, origin/main is the local main. Hygiene must compare with the published one.
+    published = run("git", "rev-parse", "--verify", "--quiet", "origin/main", cwd=source)
+    if published.returncode:
+        git("remote", "remove", "origin", cwd=target)
+    else:
+        git("update-ref", "refs/remotes/origin/main", published.stdout.strip(), cwd=target)
+    pipeline = source / "workspace" / "perturbseq-pipeline"
+    if pipeline.exists():
+        (target / "workspace").mkdir()
+        (target / "workspace" / "perturbseq-pipeline").symlink_to(pipeline, target_is_directory=True)
+
+
+def pushed_commits(lines: Iterable[str]) -> Dict[str, str]:
+    """Git gives a pre-push hook one line per branch: local name, local commit, remote name, remote commit."""
+    rows = [line.split() for line in lines if line.strip()]
+    return {commit: remote for _, commit, remote, _ in rows if set(commit) != {"0"}}  # zeros: branch is deleted
 
 
 # --- Checks -----------------------------------------------------------------------
@@ -123,8 +147,12 @@ def check_syntax() -> Result:
 
 def check_lint() -> Result:
     python = tool("ruff")
-    folders = ("src", "tests", "scripts")
-    results = [run(python, "-m", "ruff", *args, *folders) for args in (("check",), ("format", "--check", "--diff"))]
+    folders = [folder for folder in ("src", "tests", "scripts") if (ROOT / folder).is_dir()]
+    # A commit from before the Ruff settings is checked with the current ones.
+    own = "[tool.ruff]" in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    options = ["--no-cache", "--config", (ROOT if own else HOME) / "pyproject.toml", *folders]
+    commands = (("check",), ("format", "--check", "--diff"))
+    results = [run(python, "-m", "ruff", *command, *options) for command in commands]
     return Result([r.stdout.strip() for r in results if r.returncode], "ruff check, ruff format")
 
 
@@ -377,12 +405,38 @@ def execute(name: str, function) -> Tuple[str, str, Result]:
     return name, "FAILED" if result.problems else "PASSED", result
 
 
+def check_commits(commits: Dict[str, str], arguments: List[str]) -> int:
+    """Run the checks for a temporary copy of each commit."""
+    global ROOT, PIPELINE
+    before, failed = (ROOT, PIPELINE), False
+    for commit, name in commits.items():
+        print(f"\n{name}: commit {git('rev-parse', '--short', commit, cwd=HOME).strip()}", flush=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            copy = Path(temporary).resolve() / "commit"
+            snapshot(commit, copy)
+            ROOT, PIPELINE = copy, copy / "workspace" / "perturbseq-pipeline"
+            try:
+                failed |= bool(main([*arguments, "--strict"]))
+            finally:
+                ROOT, PIPELINE = before
+    return int(failed)
+
+
 def main(arguments: Optional[Iterable[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Quality checks for a change that will be published.")
     parser.add_argument("--mode", choices=("all", "standalone", "integration"), default="all")
     parser.add_argument("--only", nargs="+", choices=CHECKS, metavar="CHECK", help=", ".join(CHECKS))
     parser.add_argument("--dist", type=Path, help="keep the built package in this folder")
+    parser.add_argument("--strict", action="store_true", help="a missing tool is a failure")
+    what = parser.add_mutually_exclusive_group()
+    what.add_argument("--commit", help="check this commit instead of the working files; implies --strict")
+    what.add_argument("--pre-push", action="store_true", help="check the commits that Git names on standard input")
     options = parser.parse_args(arguments if arguments is None else list(arguments))
+
+    if options.commit or options.pre_push:
+        commits = pushed_commits(sys.stdin) if options.pre_push else {options.commit: options.commit}
+        forward = ["--mode", options.mode, *(["--only", *options.only] if options.only else [])]
+        return check_commits(commits, forward + (["--dist", str(options.dist.resolve())] if options.dist else []))
 
     chosen = {n: f for n, (mode, f) in CHECKS.items() if "all" == options.mode or mode in ("any", options.mode)}
     if options.only:
@@ -399,11 +453,11 @@ def main(arguments: Optional[Iterable[str]] = None) -> int:
             print("    " + problem.replace("\n", "\n    "))
     failed = [name for name, state, _ in outcomes if state == "FAILED"]
     missing = [name for name, state, _ in outcomes if state == "NOT RUN"]
-    if not options.only and git("status", "--porcelain").strip():
+    if not options.only and ROOT == HOME and git("status", "--porcelain").strip():
         print("\nNote: there are uncommitted changes. They were checked, but a push would not contain them.")
     if missing:
         print(f"\nNOT RUN, so not verified: {', '.join(missing)}")
-    if failed or (missing and options.only):
+    if failed or (missing and (options.only or options.strict)):
         print(f"\nFAILED: {', '.join(failed or missing)}. Do not push.")
         return 1
     print("\nNo check failed." if missing else "\nAll selected checks passed.")
