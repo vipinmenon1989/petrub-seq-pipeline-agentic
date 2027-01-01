@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -14,8 +15,9 @@ pytest.importorskip("mcp", reason="needs the MCP SDK")
 import anyio  # noqa: E402
 import make_demo_dataset  # noqa: E402
 import mcp_demo  # noqa: E402
+import simulated_hpc  # noqa: E402
 from jsonschema import Draft202012Validator  # noqa: E402
-from mcp import Client  # noqa: E402
+from mcp import Client, StdioServerParameters  # noqa: E402
 from mcp.types import ElicitResult  # noqa: E402
 
 from perturbseq_agent import mcp_server  # noqa: E402
@@ -195,6 +197,68 @@ def test_a_signal_stops_the_server(number, folder):
     process.send_signal(number)
     _, errors = process.communicate(timeout=20)
     assert "Traceback" not in errors
+
+
+# Execution tools. The cluster is simulated; see scripts/simulated_hpc.py.
+
+EXECUTION_TOOLS = [
+    *("prepare_execution", "inspect_execution", "submit_approved_execution"),
+    *("get_execution_status", "list_execution_results"),
+]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs need Linux or macOS")
+def test_execution_tools_exist_only_with_settings_and_cannot_approve(tmp_path):
+    """A real server process with the option --execution, and a simulated cluster."""
+    cluster = simulated_hpc.SimulatedCluster(tmp_path / "hpc")
+    sources = os.pathsep.join([str(ROOT / "src"), str(cluster.folder / "pipeline/src")])
+    options = ["-m", "perturbseq_agent.cli", "mcp", "--execution", str(cluster.settings_file)]
+    parameters = StdioServerParameters(command=sys.executable, args=options, env={"PYTHONPATH": sources})
+    runs = cluster.executions()
+    simulated_hpc.confirm_study(runs)
+
+    async def main():
+        async with Client(parameters) as client:
+
+            async def call(tool, **arguments):
+                return mcp_demo.content(await client.call_tool(tool, arguments))
+
+            tools = (await client.list_tools()).tools
+            request = {"runtime": simulated_hpc.runtime("demo"), "resources": simulated_hpc.RESOURCES}
+            shown = await call("prepare_execution", study=simulated_hpc.STUDY, **request)
+            assert "error" not in shown, shown
+            run = {"run": shown["run"]}
+            early = await call("submit_approved_execution", **run)
+            claimed = await call("submit_approved_execution", **run, approved=True, approved_by="researcher")
+            assert (await call("inspect_execution", **run))["approved"] is False
+            manifest = json.loads((runs.runs / shown["run"] / "manifest.json").read_text(encoding="utf-8"))
+            runs.approve(shown["run"], runs.phrase("approve", manifest), "SIMULATION")  # outside the server
+            submitted = await call("submit_approved_execution", **run)
+            twice = await call("submit_approved_execution", **run)
+            cluster.finish()
+            states = [await call("get_execution_status", **run) for _ in range(2)]
+            return tools, shown, [early, claimed, twice], submitted, states, await call("list_execution_results", **run)
+
+    tools, shown, refusals, submitted, states, results = anyio.run(main)
+    assert [tool.name for tool in tools] == [*TOOLS, *EXECUTION_TOOLS]
+    assert shown["state"] == "AWAITING_APPROVAL" and "terminal" in shown["next_step"]
+    codes = [refusal["error"]["code"] for refusal in refusals]
+    assert codes[0] == "NOT_APPROVED" and codes[1] == "NOT_APPROVED" and codes[2] == "ALREADY_SUBMITTED"
+    assert submitted["state"] == "SUBMITTED" and {state["state"] for state in states} == {"COMPLETED"}
+    assert results["statements"]["outputs"] == "COMPLETE"
+    assert str(tmp_path) not in json.dumps([shown, refusals, submitted, states, results])
+    for tool in tools:
+        words = re.split(r"\W+|_", tool.name)
+        assert not {"approve", "cancel", "delete", "shell", "reconcile"} & set(words)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs need Linux or macOS")
+def test_the_instructions_say_what_is_possible(folder, tmp_path):
+    space = Workspace([folder / "data"], folder / "studies")
+    runs = simulated_hpc.SimulatedCluster(tmp_path / "hpc").executions()
+    assert "it cannot run them" in mcp_server.build_server(space).instructions[:512]
+    enabled = mcp_server.build_server(runs.workspace, runs).instructions
+    assert "only after the researcher approved" in enabled[:512] and "no approval tool" in enabled
 
 
 def test_no_network_port_and_no_model(folder):

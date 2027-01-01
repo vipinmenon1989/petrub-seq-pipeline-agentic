@@ -65,4 +65,4 @@ Known gap: input given under the pipeline section `samples` is not recognized an
 
 - Do not change the experimental unit or the control to reach `COMPLETE` or `PASSED`.
 - Never summarize the result as "ready to run" or "validated" without saying what was checked.
-- If the user asks to run the analysis, explain that this project cannot execute or approve runs yet.
+- If the user asks to run the analysis, explain that a run needs its own proposal and an approval by the researcher in a terminal, and use `perturbseq-run`.

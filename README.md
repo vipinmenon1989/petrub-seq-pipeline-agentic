@@ -4,15 +4,15 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They keep the record of a conversation about a question, and translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, through the included skills for Codex and Claude Code, or through a local MCP server. The language model is the one of your assistant: the repository itself contains no model and no automated execution.
+> **Status: prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They keep the record of a conversation about a question, and translate the plan into a pipeline configuration and let the pipeline check it. An execution on a SLURM cluster can be prepared, approved by you, submitted and followed; this part **has been tested with a simulated cluster only**. You can use the repository from the command line, through the included skills for Codex and Claude Code, or through a local MCP server. The language model is the one of your assistant: the repository itself contains no model.
 
 | Function | State |
 |---|---|
 | Record of a conversation: what was said, suggested and confirmed | Implemented |
 | Check of a structured interpretation: form, quotes, column names and labels | Implemented in Python, without a model |
 | Understanding of a question by a language model | **Not verified.** The conversations in this repository were written by hand. They test the software and show nothing about the performance of an assistant |
-| Local MCP server with seven tools for AI clients | Implemented, and tested with a client program without a model |
-| Running an analysis | **Not supported** |
+| Local MCP server for AI clients, for planning by default | Implemented, and tested with a client program without a model |
+| [Approved execution](docs/execution.md) with SLURM and Apptainer | Implemented, and tested with a simulation. **Not tested on a real cluster, with a real image or with a real analysis** |
 | Selecting a cell population in the pipeline | **Not supported.** The choice is recorded and counted, but you must prepare the file with these cells yourself |
 
 ## Purpose
@@ -29,7 +29,7 @@ The scientific computation lives in a separate repository, [perturbseq-pipeline]
 |---|---|---|
 | **Role** | Computation | Orchestration |
 | **Responsible for** | Statistical methods, biological analyses, feasibility checks, scientific tests, reports | Understanding objectives, inspecting datasets, planning workflows, calling tools, tracking runs, presenting evidence |
-| **State** | Existing software | Planning prototype |
+| **State** | Existing software | Prototype |
 
 The two will communicate through explicit interfaces. The agent will not rewrite statistical methods or change scientific assumptions on its own.
 
@@ -149,9 +149,21 @@ The result shows each setting and who set it, missing information, conflicts, an
 
 The examples are synthetic. The [architecture page](docs/architecture/architecture.md) explains the design and the request format. To run the tests, install `pytest` and call `python -m pytest`.
 
+## Run an approved analysis
+
+`run` turns a confirmed study into one job of a SLURM cluster: **prepare, approve, submit, follow, list the results.** The approval is separate from the confirmation of the study. You give it in a terminal, for exactly one proposal. If the dataset, the configuration, the software, the image, the resources or the output folder changes afterwards, the approval ends. Nothing is repeated or changed automatically.
+
+You can see the whole process without a cluster. The scheduler, the container and the pipeline are simulated here, and nothing is analysed:
+
+```bash
+python scripts/execution_demo.py scratch/execution_demo
+```
+
+The [execution guide](docs/execution.md) explains the settings, the approval and its limits, Apptainer, failures, and what must be done before a first real run.
+
 ## Use it with an AI assistant
 
-The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and four *skills*: short procedures that an assistant loads when a task needs them.
+The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and five *skills*: short procedures that an assistant loads when a task needs them.
 
 | Skill | Purpose |
 |---|---|
@@ -159,6 +171,7 @@ The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and four *skills
 | [`perturbseq-inspect`](.agents/skills/perturbseq-inspect/SKILL.md) | Describe a `.h5ad` file, ask for the decisions, and prepare the request |
 | [`perturbseq-plan`](.agents/skills/perturbseq-plan/SKILL.md) | Check a request, propose a plan, explain a refusal |
 | [`perturbseq-preview`](.agents/skills/perturbseq-preview/SKILL.md) | Translate a plan and a runtime file into a configuration preview |
+| [`perturbseq-run`](.agents/skills/perturbseq-run/SKILL.md) | Prepare a run, submit it after your approval, explain its state and list its results |
 
 The skills tell the assistant to run the commands above and to explain their output. The rules for experimental designs are in the Python code, not in the skills. An assistant can still make mistakes in its explanation, so compare it with the output of the command.
 
@@ -208,7 +221,7 @@ python3.11 -m venv .venv-mcp
 The last command needs no AI client. It starts the server and uses every important tool with synthetic data.
 
 - **Only you confirm.** The model can ask for a confirmation, but it cannot give one. The client shows you a form.
-- **There is no tool to run an analysis.**
+- **By default, there is no tool to run an analysis.** With your [execution settings](docs/execution.md#ai-clients), five tools are added. None of them can approve a run.
 - **The client sends the results of the tools to the provider of its model,** although the server itself is local.
 
 The [guide](docs/mcp-server.md) explains how to connect Claude Code and Codex, choose the folders, solve problems and remove the server.
@@ -226,7 +239,7 @@ The [guide](docs/mcp-server.md) explains how to connect Claude Code and Codex, c
 | | Codex CLI 0.172.0 | Claude Code 2.1.355 |
 |---|---|---|
 | Finds the skills for planning and preview | Yes | Yes |
-| Finds the skills for questions and inspection | **Not tested** | **Not tested** |
+| Finds the skills for questions, inspection and execution | **Not tested** | **Not tested** |
 | Loads the project instructions | Yes | Yes |
 | Connects to the MCP server and finds its tools | Yes | Yes |
 | Conversation with a model | **Not tested** | **Not tested** |
@@ -251,7 +264,7 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 - The inspector recognizes columns by English names, and by gene names among their values. It lists all other columns in the JSON output, without a proposal.
 - Whole numbers in a sample are compatible with raw counts, but they are not a proof.
 - The pipeline has no setting to select cells. If you choose a part of the cells, the preview asks for a file that holds only these.
-- There is no function for running analyses, submitting jobs or reading results.
+- Execution was tested with a simulated cluster only. It lists results, but does not read or interpret them. See its [limitations](docs/execution.md#limitations).
 - Input under the pipeline section `samples` is not recognized by `preview` yet.
 
 ## Scientific principles
@@ -274,12 +287,12 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 | 3 | Inspection of real datasets | Implemented for `.h5ad` files; the skill is not yet tested in conversations with a model |
 | 4 | Questions in ordinary language | Implemented with the model of Codex or Claude Code; not yet tested in conversations with a model |
 | 5 | Model Context Protocol (MCP) server and agent orchestration | Implemented for local use; not yet tested in conversations with a model |
-| 6 | Controlled execution with SLURM and Apptainer, monitoring and recovery | Planned |
+| 6 | Controlled execution with SLURM and Apptainer, monitoring and recovery | Implemented and tested with a simulation; not yet tested on a real cluster |
 | 7 | Production engineering and deployment | Planned |
 
 ## Local setup with the pipeline
 
-The planning prototype runs without the pipeline. Tests that compare the agent with it are skipped if the clone is absent.
+Planning runs without the pipeline. Tests that compare the agent with it are skipped if the clone is absent.
 
 The pipeline is a separate dependency. It is kept as an independent clone inside `workspace/`, which this repository ignores, and is pinned to one exact commit:
 
@@ -341,7 +354,7 @@ Use a virtual environment for the installation. With the pipeline clone and its 
 
 **Package.** `python scripts/check_quality.py --only package --dist dist` writes a wheel and a source archive to `dist/`. In CI, they can be downloaded from the workflow run for 14 days. They contain the Python package with the command `perturbseq-agent`. **The skills, `AGENTS.md` and the examples are not in the wheel.** To use them, clone the repository. Nothing is published to PyPI.
 
-**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, use no real data, and do not test how a model uses the skills. A pattern search cannot prove that there are no secrets. CI uses Linux only.
+**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, use no real data, no real cluster and no container, and do not test how a model uses the skills. A pattern search cannot prove that there are no secrets. CI uses Linux only.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes branches, pull requests and the optional check before each push.
 

@@ -6,6 +6,8 @@ requested, and only its configuration is used: nothing here can start a run.
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -149,6 +151,26 @@ def check_with_pipeline(configuration: Dict[str, Any]) -> PipelineCheck:
         candidate.to_dict(),
         tuple(label for name, label in run_manifest.STAGES if name not in optional),
     )
+
+
+def write_configuration(resolved: Mapping[str, Any], path: Path) -> None:
+    """Write all settings as JSON, which is also YAML, and make sure that the pipeline reads the same values."""
+
+    def text(value: Any) -> str:
+        if isinstance(value, Mapping):
+            return "{" + ", ".join(f"{json.dumps(str(key))}: {text(item)}" for key, item in value.items()) + "}"
+        if isinstance(value, (list, tuple)):
+            return "[" + ", ".join(text(item) for item in value) + "]"
+        written = json.dumps(value)
+        # PyYAML reads 1e-05 as a text, but 1.0e-05 as a number.
+        return written.replace("e", ".0e", 1) if isinstance(value, float) and re.match(r"-?\d+e", written) else written
+
+    sections = ",\n".join(f"{json.dumps(name)}: {text(section)}" for name, section in resolved.items())
+    with open(path, "x", encoding="utf-8") as file:
+        file.write("{\n" + sections + "\n}\n")
+    config, _ = _load_pipeline()
+    if json.dumps(config.Config.from_yaml(path).to_dict()) != json.dumps(resolved):
+        raise ConfigurationError("the pipeline reads the written configuration differently")
 
 
 def _enabled_modules(resolved: Mapping[str, Any], origin: Mapping[str, str]) -> Dict[str, str]:

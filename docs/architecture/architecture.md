@@ -1,6 +1,6 @@
 # Architecture
 
-This page describes the planning prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. People use it on the command line, and AI clients also through a local MCP server. It cannot execute an analysis.
+This page describes the prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. People use it on the command line, and AI clients also through a local MCP server. After an approval by the researcher, it can submit the analysis to a SLURM cluster. This last part has its own page: [execution](../execution.md).
 
 | Functional today | Planned |
 |---|---|
@@ -10,14 +10,13 @@ This page describes the planning prototype. It records the interpretation of a q
 | Capability registry with three analyses | More capabilities |
 | Deterministic validation and planning | Agent reasoning and tool selection |
 | Configuration preview, checked by the pipeline | Check of the input files |
-| Study record that can be resumed; workflow states up to `AWAITING_APPROVAL` | Approval, execution on SLURM, monitoring, recovery |
+| Study record that can be resumed; planning states up to `AWAITING_APPROVAL` | |
+| [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster only | Test on a real cluster; a built and tested image |
 | Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) | Remote server for several users |
 
 The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the checks and refusals of the code do not depend on a model.
 
 ## 1. Overall architecture
-
-Solid boxes exist. Dashed boxes are planned.
 
 ```mermaid
 flowchart TD
@@ -50,16 +49,18 @@ flowchart TD
     PR --> IN
     SR -- questions, proposals --> AI
     SR -- confirmed values only --> CO
-    AI <--> MCP[mcp_server.py<br>seven tools]
+    AI <--> MCP[mcp_server.py<br>tools]
     MCP --> WS[workspace.py<br>approved folders]
     WS --> INS
     WS --> IN
     WS --> O
     WS --> AD
     MCP -- form --> R
-    PV -.-> EX[Execution after approval]:::planned
-
-    classDef planned stroke-dasharray: 5 5
+    PV --> EX[execution.py<br>proposal, approval, states]
+    R -- approves in a terminal --> EX
+    MCP -- only if enabled --> EX
+    EX --> SL[slurm.py]
+    SL --> JOB[Job: pipeline in Apptainer]
 ```
 
 | Module | Responsibility |
@@ -78,6 +79,10 @@ flowchart TD
 | `pipeline_adapter.py` | Translates a plan into the pipeline's configuration and asks the pipeline to check it |
 | `workspace.py` | The border for AI clients: approved folders, private records, what may leave the program |
 | `mcp_server.py` | Registers the operations of `workspace.py` as MCP tools, and asks the researcher. The only module that needs the MCP SDK |
+| `launch.py` | Execution settings, limits, identity of the environment, job script |
+| `execution.py`, `execution_text.py` | Proposal, approval, states and inventory of a run; its readable output and the view for AI clients |
+| `slurm.py` | The only module that talks to the scheduler |
+| `job_runner.py` | Runs inside the job: compares the files with the approved ones, then starts the pipeline |
 | `cli.py` | Reads the files and prints the result. Starts the server |
 
 ### Inspection
@@ -95,7 +100,7 @@ The steps are separate, because a program can count but cannot know what a label
 - **Same content, other name.** Columns that divide the cells in the same way are shown as one candidate.
 - **Placeholders** such as `not_available` are reported. They are not changed to missing values.
 - **Changed files.** The profile has a fingerprint of each column. `confirm` refuses a confirmed column that has changed since the inspection (`DATASET_CHANGED`).
-- **Traceable.** Profile and request name the program version, the file with size and date, and the times. There is no checksum of the complete file, because this would read all of a large file.
+- **Traceable.** Profile and request name the program version, the file with size and date, and the times. There is no checksum of the complete file, because this would read all of a large file. An [execution](../execution.md#how-files-are-compared) compares files more strictly.
 - **Untrusted content.** Links to other files are refused, and the readable output replaces control characters. A column with a different value for each cell is counted, but not listed.
 
 The study file has two parts: `question`, as in a [request](#5-request-format), and `confirmed`:
@@ -210,9 +215,9 @@ flowchart LR
     TEST -- compares registry with --> CFG
     REG --> PLAN --> ADA[Adapter]
     ADA -- preview --> CFG
-    ADA -. planned: approved run .-> SCI
-    CFG -.-> SCI --> REP
-    REP -. planned: read evidence .-> PLAN
+    ADA -- approved run --> SCI
+    CFG --> SCI --> REP
+    REP -- inventory, no interpretation --> RES[Results of the run]
 ```
 
 - **The agent** checks whether a request is complete and consistent with the design. This is preliminary.
@@ -240,7 +245,7 @@ flowchart TD
 
 The preview makes six separate statements. None of them implies the next one.
 
-| Statement | Question | Best value today |
+| Statement | Question | Best value in a preview |
 |---|---|---|
 | `biological_request` | Is there a plan? | `AWAITING_APPROVAL` |
 | `configuration` | Is everything stated, without contradiction? | `COMPLETE` |
@@ -249,7 +254,7 @@ The preview makes six separate statements. None of them implies the next one.
 | `scientific_feasibility` | Can the data support the analysis? | `NOT_ESTABLISHED` |
 | `execution` | May it be run? | `NOT_AUTHORIZED` |
 
-The last three never change in this version.
+The last three never change in a preview. An [execution](../execution.md) checks that the input file exists and is the approved one, and it has its own approval.
 
 - **The plan has priority.** A runtime setting that contradicts it is a conflict, and no configuration is built.
 - **Runtime settings are grouped** into `inputs`, `outputs`, `resources` and `analysis_settings`. A scientific setting among the file paths is rejected. An analysis setting that the plan did not review is listed for confirmation.
@@ -283,7 +288,7 @@ stateDiagram-v2
     AWAITING_APPROVAL --> [*]
 ```
 
-Any other transition raises an error. No state follows `AWAITING_APPROVAL`, so the prototype cannot start a computation. To answer a question, correct the JSON file and run the command again.
+Any other transition raises an error. No state follows `AWAITING_APPROVAL`, so planning cannot start a computation. A run has its [own states](../execution.md#states) and its own approval. To answer a question, correct the JSON file and run the command again.
 
 ## 5. Request format
 
@@ -353,7 +358,7 @@ The clients look for skills in different folders. Symbolic links would avoid the
 | Needs only Python and the repository | Needs local infrastructure |
 |---|---|
 | Instructions, skills, planning, conflict detection | Check by the pipeline: its clone and its Python environment |
-| Preview without the check by the pipeline | Dataset inspection: the package `h5py` and access to the file. Later: execution on a cluster |
+| Preview without the check by the pipeline | Dataset inspection: the package `h5py` and access to the file. Execution: SLURM, Apptainer and an image |
 
 ### Skills and MCP
 
@@ -369,7 +374,7 @@ sequenceDiagram
     participant S as MCP server<br>(local process)
     participant P as Python functions
     H->>S: start process, server/discover, tools/list
-    S-->>H: seven tools with schemas
+    S-->>H: tools with schemas
     R->>H: question
     H->>M: question and tool descriptions
     M-->>H: call propose_interpretation
@@ -398,19 +403,22 @@ sequenceDiagram
 | No orchestrator with its own plan | The model of the client chooses the tool. The state of the study decides whether the step is possible, and each result names the next one |
 | The form is written by the server | A model can describe a proposal wrongly. The researcher confirms the text of the program, not that of the model |
 
-**On a cluster** these are four different things. The server is a small program next to the client, on a login or development node. SLURM distributes long calculations to compute nodes. Apptainer packs the software for such a calculation. A remote server would serve several people over a network, with accounts and encryption. Only the first one exists. The others can later stand behind the same functions, after an approval that the model cannot give.
+**On a cluster** these are four different things. The server is a small program next to the client, on a login or development node. SLURM distributes long calculations to compute nodes. Apptainer packs the software for such a calculation. A remote server would serve several people over a network, with accounts and encryption. The first one exists. The second and third are used by an [approved execution](../execution.md), which so far was tested with a simulation only. The last one does not exist.
 
-### Requirements for later execution
+### Execution
 
-Not implemented. The main target is an institutional cluster with SLURM, and **Apptainer is the preferred container runtime for production**. Execution and deployment have to support:
+The main target is an institutional cluster with SLURM, and **Apptainer is the preferred container runtime for production**. Docker or OCI images can be added for cloud use when there is a reason.
 
-- Apptainer images (SIF) and reproducible environments
-- SLURM jobs, with CPU and GPU resources where an analysis needs them
-- Only approved folders mounted into a container
-- Versioned execution configurations
-- Monitoring, recovery and provenance of jobs
-
-Compatibility with Docker or OCI images can be added for cloud use when there is a reason.
+| Decision | Reason |
+|---|---|
+| A run has its own approval | The confirmation of a study is about biology, not about the use of a cluster |
+| The approval belongs to a checksum, and the proposal is built again before the submission | An approval cannot be used for something that the researcher has not seen |
+| The job compares dataset, configuration and image again | It can wait for days |
+| Each job gets a copy of the source of the approved commit | A later change in the clone cannot reach a waiting job |
+| The intention is written down before `sbatch` is called, and each job has a unique name | After an interruption, the job can be found instead of submitted twice |
+| States and manifests are JSON files | One researcher, few runs. A database would add a service and no certainty |
+| No execution tools by default, and never an approval tool | A model can prepare and explain. It cannot decide |
+| A missing image stops the run | Another environment would silently change the result |
 
 ## 8. Current limits
 
@@ -418,7 +426,8 @@ Compatibility with Docker or OCI images can be added for cloud use when there is
 - Whether samples are independent cannot be read from a file. It rests on the statement of the researcher.
 - Only AnnData files since version 0.7 are read. Candidates are found by English names and by gene names.
 - It reports cell numbers of inspected files, but does not judge them. It does not check confounding or statistical power.
-- A preview does not check whether input files exist.
+- A preview does not check whether input files exist. An execution does.
+- The [execution](../execution.md#limitations) was not tested on a real cluster.
 - Input given under the pipeline section `samples` is not recognized and is reported as missing.
 - The skills have not been tested in conversations with a model.
 - The code cannot see whether a sentence was understood correctly, or whether a person gave a recorded answer. The MCP server asks through the client, and a client can be set up to answer automatically.

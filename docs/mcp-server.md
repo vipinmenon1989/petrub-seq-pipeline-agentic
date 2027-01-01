@@ -1,6 +1,6 @@
 # The MCP server
 
-The Model Context Protocol (MCP) lets an AI client, for example Claude Code or Codex, call functions of another program. This server offers the inspection, conversation and planning of this repository as seven tools. It runs on your computer, for one client, and contains no language model. **It cannot run an analysis.**
+The Model Context Protocol (MCP) lets an AI client, for example Claude Code or Codex, call functions of another program. This server offers the inspection, conversation and planning of this repository as seven tools. It runs on your computer, for one client, and contains no language model. **With these tools, it cannot run an analysis.** Five more tools for [approved executions](execution.md#ai-clients) exist only if you start the server with your execution settings.
 
 You do not need it: the [command line and the skills](../README.md) work without it. It is useful if the client should call checked functions instead of writing shell commands, and if you want to limit which datasets it can open through them.
 
@@ -134,7 +134,7 @@ PYTHONPATH="src" python -m perturbseq_agent.cli study confirm scratch/mcp/studie
 | Without confirmation there is no plan | An assistant that may run any shell command as your user could also edit the record files |
 | Answers that an assistant wrote with the command line must be confirmed again here | |
 
-So the server prevents that a model confirms *through its tools*. It cannot prove that a human clicked. A plan is never an approval to run something.
+So the server prevents that a model confirms *through its tools*. It cannot prove that a human clicked. A plan is never an approval to run something. A run has its [own approval](execution.md#approval), always in a terminal.
 
 ## Privacy and security
 
@@ -161,13 +161,13 @@ So the server prevents that a model confirms *through its tools*. It cannot prov
 
 ## On a cluster
 
-Start the client and the server on the same computer, for example a login or development node, if its rules allow it. The server only reads metadata and a sample of values, and plans. Long calculations do not belong there, and it does not start any.
+Start the client and the server on the same computer, for example a login or development node, if its rules allow it. The server only reads metadata and a sample of values, and plans. Long calculations do not belong there.
 
 | Part | Where it belongs |
 |---|---|
 | Client and server | Login, development or interactive node |
-| Scientific analysis | A compute node, through the scheduler. **Not available yet** |
-| Container (Apptainer) | Holds the software of the analysis. An option for the analysis later; the server does not need one |
+| Scientific analysis | A compute node, through the scheduler, after an [approval](execution.md) |
+| Container (Apptainer) | Holds the software of the analysis. The server does not need one |
 
 If the client runs on your laptop and the data is on the cluster, this local server cannot help. That would need a remote server with HTTP, user accounts and encryption, which does not exist here.
 
@@ -176,6 +176,7 @@ If the client runs on your laptop and the data is on the cluster, this local ser
 | | Result |
 |---|---|
 | Client of the MCP SDK 2.4.1, over standard input and output | All steps of the demonstration, also in CI |
+| The five execution tools, with a simulated cluster | From the proposal to the results, also in CI. **Not tested with a real cluster** |
 | Claude Code 2.1.355, without a model | Connects with the example file |
 | Codex CLI 0.172.0, without a model | Lists the seven tools |
 | The form in Claude Code or Codex, shown to a person | **Not tested.** Both clients declare that they support it |

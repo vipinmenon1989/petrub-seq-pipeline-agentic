@@ -10,7 +10,7 @@ import pytest
 from perturbseq_agent import cli
 
 ROOT = Path(__file__).parents[1]
-NAMES = ("perturbseq-ask", "perturbseq-inspect", "perturbseq-plan", "perturbseq-preview")
+NAMES = ("perturbseq-ask", "perturbseq-inspect", "perturbseq-plan", "perturbseq-preview", "perturbseq-run")
 SKILLS = [ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude") for name in NAMES]
 DOCUMENTS = [ROOT / "AGENTS.md", ROOT / "README.md", *SKILLS]
 

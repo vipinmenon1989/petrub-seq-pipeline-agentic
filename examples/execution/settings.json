@@ -1,0 +1,19 @@
+{
+  "folders": {
+    "data": ["/path/to/datasets"],
+    "studies": "/path/to/studies",
+    "runs": "/path/to/runs",
+    "outputs": ["/path/to/results"]
+  },
+  "pipeline": {
+    "folder": "/path/to/petrub-seq-pipeline-agentic/workspace/perturbseq-pipeline",
+    "commit": "f276c2ad6b6132391b72dc208b053c4e28820a7f"
+  },
+  "environment": {
+    "kind": "apptainer",
+    "image": "/path/to/images/perturbseq-pipeline.sif",
+    "apptainer": "/path/to/bin/apptainer"
+  },
+  "limits": {"cpus": 16, "memory_gb": 128, "minutes": 1440, "gpus": 0},
+  "slurm": {"partition": "your_partition", "account": "your_account"}
+}
