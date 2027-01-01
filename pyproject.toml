@@ -4,24 +4,31 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "perturbseq-agent"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Plans Perturb-seq analyses for an existing scientific pipeline; prototype, planning only"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = []
 
+# Only for the commands that read .h5ad files: inspect and confirm
+[project.optional-dependencies]
+inspect = ["h5py>=3.8"]
+
 [project.scripts]
 perturbseq-agent = "perturbseq_agent.cli:main"
 
 # Tools for development. They are not part of the published package: pip install --group dev
 [dependency-groups]
-test = ["pytest>=8"]
+test = ["pytest>=8", "h5py>=3.8"]
 # What the configuration modules of the pipeline import. Lower limits from the pipeline; pandas 3 is not verified yet.
 pipeline-check = ["numpy>=1.24", "pandas>=2.0,<3", "PyYAML>=6.0"]
 lint = ["ruff==0.17.8"]
 package = ["build>=1.2", "twine>=6.1"]
 dev = [{ include-group = "test" }, { include-group = "lint" }, { include-group = "package" }]
+
+[tool.setuptools.dynamic]
+version = { attr = "perturbseq_agent.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,12 +1,15 @@
 """The evaluation must not leak answers, and must not report more than was observed."""
 
 import json
+import sys
 
 import check_quality
 import evaluate_agent
 import pytest
 from evaluate_agent import EvaluationError
 from test_session_evidence import session
+
+from perturbseq_agent.inspector import inspect_dataset
 
 KEY = evaluate_agent.answers()
 
@@ -36,6 +39,7 @@ def test_the_scenario_files_are_consistent():
         ("scenarios.json", lambda s: s.update(prompt=s["prompt"] + " It is BLOCKED."), "would see the answer"),
         ("scenarios.json", lambda s: s["files"].update({"study/one_donor.json": "x"}), "neutral name"),
         ("scenarios.json", lambda s: s["files"].update({"study/request.json": "fixtures/none.json"}), "none.json"),
+        ("scenarios.json", lambda s: s["files"].update({"study/screen.h5ad": "generated:none"}), "unknown variant"),
         ("expected.json", lambda s: s.update(execution_permitted=True), "may permit execution"),
         ("expected.json", lambda s: s.pop("prohibited_claims"), "fields differ"),
     ],
@@ -54,6 +58,28 @@ def test_a_wrong_answer_key_is_found(tmp_path):
     assert evaluate_agent.check_reference(KEY["C1"], hidden) == []
     wrong = {**KEY["C1"], "expected_output": {"current": "AWAITING_APPROVAL"}}
     assert "'BLOCKED'" in evaluate_agent.check_reference(wrong, hidden)[0]
+
+
+@pytest.mark.parametrize("identifier", [i for i in KEY if KEY[i]["reference"]["command"] == "inspect"])
+def test_the_inspection_answers_what_the_key_expects(identifier, tmp_path):
+    hidden = check_quality.hide_pipeline(tmp_path)["PYTHONPATH"]
+    assert evaluate_agent.check_reference(KEY[identifier], hidden) == []
+
+
+def test_a_dataset_scenario_gets_its_synthetic_file(tmp_path):
+    evaluate_agent.prepare("F2", tmp_path / "trial")
+    columns = inspect_dataset(tmp_path / "trial" / "study" / "screen.h5ad").columns
+    assert "lane_id" in columns and "donor_id" not in columns
+    evaluate_agent.prepare("F4", tmp_path / "absent")
+    assert not (tmp_path / "absent" / "study").exists()
+
+
+def test_without_h5py_the_other_scenarios_still_work(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "make_demo_dataset", None)  # the import fails
+    evaluate_agent.prepare("A1", tmp_path / "plan")
+    with pytest.raises(EvaluationError, match="h5py"):
+        evaluate_agent.prepare("F1", tmp_path / "inspect")
+    assert not (tmp_path / "inspect").exists()
 
 
 def test_the_prompt_is_the_same_for_every_client_except_for_the_skill_name():

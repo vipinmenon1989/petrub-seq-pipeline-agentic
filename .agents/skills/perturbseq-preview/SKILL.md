@@ -13,10 +13,12 @@ Show how a plan would look as a pipeline configuration, and whether the pipeline
 
 | File | Content | Demonstration |
 |---|---|---|
-| Request | Question and dataset summary, as for `perturbseq-plan` | `examples/01_donor_replicates.json` |
+| Request | Question and dataset summary, as for `perturbseq-plan`, or the export of `confirm` from `perturbseq-inspect` | `examples/01_donor_replicates.json` |
 | Runtime | Input files, output folder, resources, extra analysis settings | `examples/runtime/demo.json` |
 
 `examples/runtime/conflict.json` demonstrates a contradiction. The [runtime file format](../../../docs/architecture/architecture.md#runtime-file) lists the groups.
+
+With a request from an inspected file, the plan already contains the input file, the perturbation column, the control labels and the count layer. Do not repeat them in the runtime file. If only a part of the cells was chosen, the preview stays `INCOMPLETE` until the researcher provides a file with these cells, because the pipeline cannot select them.
 
 Ask the researcher for paths and settings. Do not invent them, and do not move a setting from the request into the runtime file. Save new files in `scratch/`.
 

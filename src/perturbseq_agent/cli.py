@@ -7,9 +7,12 @@ import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Iterable, List, Optional, Tuple
+from typing import Any, List, Optional
 
 from .capabilities import CAPABILITIES
+from .confirmation import confirm, read_profile, read_study
+from .inspection_text import confirmation_text, profile_text, sections
+from .inspector import InspectionError, inspect_dataset
 from .orchestrator import run
 from .pipeline_adapter import preview
 from .schemas import ConfigurationPreview, SchemaError, read_request, read_runtime
@@ -26,7 +29,7 @@ def _summary(workflow: WorkflowState) -> str:
         lines += [f"  {i}. {s.capability} ({s.evidence_level})" for i, s in enumerate(plan.steps, 1)]
         lines += ["", "Pipeline settings:"]
         lines += [f"  {key} = {json.dumps(value)}" for key, value in plan.pipeline_settings.items()]
-    lines += _lists(
+    lines += sections(
         ("Questions for the researcher", workflow.questions),
         ("Why this cannot be supported", workflow.restrictions),
         ("Limitations", plan.limitations if plan else ()),
@@ -34,15 +37,6 @@ def _summary(workflow: WorkflowState) -> str:
         ("Not requested, but potentially available", workflow.other_possible_analyses),
     )
     return "\n".join(lines)
-
-
-def _lists(*sections: Tuple[str, Iterable[str]]) -> List[str]:
-    """Print each section that has items."""
-    lines: List[str] = []
-    for title, items in sections:
-        if items:
-            lines += ["", f"{title}:"] + [f"  - {item}" for item in items]
-    return lines
 
 
 def _preview_summary(result: ConfigurationPreview) -> str:
@@ -53,7 +47,7 @@ def _preview_summary(result: ConfigurationPreview) -> str:
         lines.append(f"Checked with: {result.pipeline_source}")
     if result.configuration:
         lines += ["", "Explicit settings:", *_tree(result.configuration, result.origin)]
-    lines += _lists(
+    lines += sections(
         ("Questions for the researcher", result.questions),
         ("Why the request cannot be supported", result.restrictions),
         ("Conflicts", result.conflicts),
@@ -90,6 +84,38 @@ def _write_config(path: Path, resolved: Optional[dict]) -> str:
     return f"Wrote {path}. This file does not authorize a run."
 
 
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _read_dataset(args: argparse.Namespace) -> int:
+    """The commands that read a real file. They write nothing unless --export names a new file."""
+    try:
+        if args.command == "inspect":
+            profile = inspect_dataset(args.dataset)
+            data, text = asdict(profile), profile_text(profile)
+        else:
+            result = confirm(*read_study(_read_json(args.study)), read_profile(_read_json(args.profile)), args.dataset)
+            data, text = result.as_request(), confirmation_text(result)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, SchemaError, InspectionError) as error:
+        code = getattr(error, "code", "INVALID_INPUT" if isinstance(error, ValueError) else "FILE_NOT_READABLE")
+        if not args.text:  # a program that reads the JSON output also gets the error as JSON
+            print(json.dumps({"error": {"code": code, "message": str(error)}}, indent=2))
+        print(f"Cannot {args.command} ({code}): {error}", file=sys.stderr)
+        return 2
+    content = json.dumps(data, indent=2, ensure_ascii=False)
+    print(text if args.text else content)
+    if args.export:
+        try:
+            with open(args.export, "x", encoding="utf-8") as handle:
+                handle.write(content + "\n")
+        except OSError as error:
+            print(f"No file written: {error}", file=sys.stderr)
+            return 1
+        print(f"Wrote {args.export}", file=sys.stderr)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Return 0 for every decision, also a refusal; 1 if a file was not written; 2 for unreadable input."""
     parser = argparse.ArgumentParser(prog="perturbseq-agent", description="Plan a Perturb-seq analysis (no execution).")
@@ -102,17 +128,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     show.add_argument("--runtime", type=Path, help="JSON with input files, output folder and resources")
     show.add_argument("--text", action="store_true", help="print a readable summary instead of JSON")
     show.add_argument("--write-config", type=Path, metavar="YAML", help="also write the checked configuration")
+    look = commands.add_parser("inspect", help="describe an AnnData file (.h5ad) and propose the roles of its columns")
+    look.add_argument("dataset", type=Path)
+    sure = commands.add_parser("confirm", help="turn a study file and a profile into a request for 'plan'")
+    sure.add_argument("study", type=Path)
+    sure.add_argument("--profile", type=Path, required=True, help="JSON from 'inspect --export'")
+    sure.add_argument("--dataset", type=Path, help="the same file, if it has moved since the inspection")
+    for command in (look, sure):
+        command.add_argument("--text", action="store_true", help="print a readable summary instead of JSON")
+        command.add_argument("--export", type=Path, metavar="JSON", help="also write the JSON to a new file")
     commands.add_parser("capabilities", help="print the capability registry as JSON")
     args = parser.parse_args(argv)
 
     if args.command == "capabilities":
         print(json.dumps({name: asdict(c) for name, c in CAPABILITIES.items()}, indent=2))
         return 0
+    if args.command in ("inspect", "confirm"):
+        return _read_dataset(args)
     try:
-        question, dataset = read_request(json.loads(args.request.read_text(encoding="utf-8")))
+        question, dataset = read_request(_read_json(args.request))
         runtime = None
         if getattr(args, "runtime", None):
-            runtime = read_runtime(json.loads(args.runtime.read_text(encoding="utf-8")))
+            runtime = read_runtime(_read_json(args.runtime))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, SchemaError) as error:
         print(f"Cannot read the request or runtime file: {error}", file=sys.stderr)
         return 2

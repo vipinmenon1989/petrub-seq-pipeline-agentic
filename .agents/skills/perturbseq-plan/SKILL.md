@@ -20,6 +20,8 @@ A request is a JSON file with the sections `question` and `dataset`. The [reques
 | One donor on four lanes | `examples/03_one_donor.json` |
 | Organoid pools | `examples/04_organoid_pools.json` |
 
+**If the researcher has a `.h5ad` file,** use the skill `perturbseq-inspect`. It counts the metadata and writes the request after the researcher has confirmed the roles. Nobody has to write the dataset section by hand.
+
 If the researcher has only a description in words, offer to write the JSON together:
 
 - Use only facts that the researcher stated. Leave everything else `null`, and keep the question in the researcher's sense.
@@ -53,7 +55,8 @@ Always include:
 
 - the experimental unit, and what the result could be generalized to;
 - **all** listed limitations, and what is left to the pipeline;
-- that the plan is preliminary, rests on metadata that nobody compared with the dataset, and has not been run.
+- that the plan is preliminary and has not been run;
+- where the metadata come from. If the request has a `source`, they were counted in that file, and the researcher confirmed their meaning. If not, nobody compared them with a dataset.
 
 ## Rules
 

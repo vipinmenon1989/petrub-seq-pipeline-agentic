@@ -32,6 +32,7 @@ def validate(
     _check_availability(result, capability)
     _check_information(result, capability, question)
     _check_columns(result, capability, question, dataset)
+    _check_confirmation(result, dataset)
     if capability.min_units:
         _check_unit(result, capability, question, dataset)
     return result
@@ -92,6 +93,21 @@ def _check_columns(
             result.add("raw_counts", FAILED, "Pseudobulk needs raw counts, and the dataset has none.")
 
 
+def _check_confirmation(result: ValidationResult, dataset: DatasetMetadata) -> None:
+    """Points from an inspected file. A request written by hand has none."""
+    for text in dataset.open_questions:
+        result.add("dataset_confirmation", MISSING, text)
+    for text in dataset.remarks:
+        result.add("dataset_remark", WARNING, text)
+    if dataset.n_excluded:
+        result.add(
+            "population",
+            WARNING,
+            f"The plan is for the population {dataset.population!r}. {dataset.n_excluded:,} cells of the file are "
+            "outside, and the pipeline has no setting to leave them out.",
+        )
+
+
 def _check_unit(
     result: ValidationResult, capability: PipelineCapability, question: BiologicalQuestion, dataset: DatasetMetadata
 ) -> None:
@@ -103,6 +119,14 @@ def _check_unit(
             MISSING,
             "Which column identifies the independent experimental units? No unit is assumed, and sequencing lanes "
             "are not used automatically because they can be technical repeats of one sample.",
+        )
+        return
+    if name not in dataset.columns and dataset.source:
+        result.add(
+            "experimental_unit",
+            MISSING,
+            f"The declared unit {name!r} is not among the confirmed columns {sorted(dataset.columns)}. Confirm its "
+            "role; no other column is used instead.",
         )
         return
     if name not in dataset.columns:
@@ -140,6 +164,13 @@ def _check_unit(
             WARNING,
             f"{name!r} is a sequencing lane. It is used as declared, but the result shows consistency across lanes, "
             "not biological replication, unless each lane holds an independent sample.",
+        )
+    if column.role == "organoid_pool" and not capability.unit_roles:
+        result.add(
+            "experimental_unit",
+            WARNING,
+            f"The units are organoid pools ({name!r}). The result describes pools and does not show reproducibility "
+            "across donors or single organoids.",
         )
     _check_replication(result, capability, name, column)
 

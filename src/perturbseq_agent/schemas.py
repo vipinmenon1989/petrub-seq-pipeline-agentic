@@ -14,6 +14,15 @@ from typing import Any, Dict, List, Optional, Tuple
 class SchemaError(ValueError):
     """The input does not have the documented structure."""
 
+    #: For programs. The message is for people.
+    code = "INVALID_INPUT"
+
+
+class DatasetChangedError(SchemaError):
+    """The file is not the one that was inspected."""
+
+    code = "DATASET_CHANGED"
+
 
 # --- Input: what the researcher states ---------------------------------------
 
@@ -36,7 +45,10 @@ class BiologicalQuestion:
 
 
 #: What a metadata column can describe.
-COLUMN_ROLES = ("perturbation", "cell_type", "donor", "replicate", "organoid", "organoid_pool", "batch", "lane")
+COLUMN_ROLES = (
+    *("perturbation", "cell_type", "donor", "replicate", "organoid", "organoid_pool", "batch", "lane"),
+    *("sample", "guide", "condition", "induction"),
+)
 
 
 @dataclass(frozen=True)
@@ -61,8 +73,102 @@ class DatasetMetadata:
     columns: Dict[str, ColumnSummary]
     raw_counts: Optional[bool] = None
 
+    # The fields below are filled by ``confirm`` from a real file. They stay empty in a request written by hand.
+
+    #: The inspected file.
+    source: Optional[str] = None
+    #: Where the confirmed raw counts are: 'X' or 'layers/<name>'.
+    counts_location: Optional[str] = None
+    #: Labels of the perturbation column that the researcher confirmed as non-targeting controls.
+    control_labels: Optional[Tuple[str, ...]] = None
+    #: The cells that the researcher wants to analyse, and how many cells of the file are outside.
+    population: Optional[str] = None
+    n_excluded: Optional[int] = None
+    #: What the researcher has to decide before a plan is possible.
+    open_questions: Tuple[str, ...] = ()
+    #: What a reader of the plan has to know about the file.
+    remarks: Tuple[str, ...] = ()
+    #: Which program read which version of the file, and when.
+    provenance: Dict[str, Any] = field(default_factory=dict)
+
     def with_role(self, role: str) -> List[str]:
         return [name for name, column in self.columns.items() if column.role == role]
+
+
+# --- Inspection: what a file contains ------------------------------------------
+
+
+@dataclass(frozen=True)
+class ColumnProfile:
+    """Observed facts about one metadata column. Aggregated; no cell identifiers."""
+
+    kind: str
+    n_unique: int
+    n_missing: int
+    #: Value -> number of cells, if there are few values.
+    values: Optional[Dict[str, int]]
+    #: Values that often stand for "no value", such as 'unknown'.
+    placeholders: Dict[str, int]
+    #: Equal for columns that divide the cells in the same way.
+    grouping: str
+    #: Shows later whether the column has changed.
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A proposal. Only the researcher can confirm it."""
+
+    role: str
+    column: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class MatrixProfile:
+    location: str
+    shape: Tuple[int, ...]
+    storage: str
+    dtype: str
+    stored_values: int
+    #: Only these values were read. The statements below refer to them.
+    sampled_values: int
+    whole_numbers: Optional[bool]
+    minimum: Optional[float]
+    maximum: Optional[float]
+
+    @property
+    def looks_like_counts(self) -> bool:
+        """Compatible with raw counts. This is not a proof, for example for rounded values."""
+        return bool(self.whole_numbers) and self.minimum is not None and self.minimum >= 0
+
+
+@dataclass
+class DatasetProfile:
+    """What ``inspect`` found. Facts first, then proposals."""
+
+    source: str
+    size_bytes: int
+    modified: str
+    n_cells: int
+    n_genes: int
+    columns: Dict[str, ColumnProfile]
+    unreadable_columns: List[str]
+    var_columns: List[str]
+    matrices: List[MatrixProfile]
+    has_raw: bool
+    embeddings: Dict[str, Optional[List[int]]]
+    other_keys: Dict[str, List[str]]
+    candidates: List[Candidate]
+    #: Column -> label -> cells, for labels that look like controls.
+    control_labels: Dict[str, Dict[str, int]] = field(default_factory=dict)
+    missing: List[str] = field(default_factory=list)
+    ambiguous: List[str] = field(default_factory=list)
+    capabilities: Dict[str, str] = field(default_factory=dict)
+    #: Program, versions, settings and time of the inspection.
+    provenance: Dict[str, Any] = field(default_factory=dict)
+    profile_version: int = 1
+    status: str = "PROPOSALS ONLY: no role, control, unit or population is confirmed"
 
 
 # --- Registry -----------------------------------------------------------------
@@ -163,6 +269,8 @@ class AnalysisPlan:
     limitations: Tuple[str, ...]
     #: What the agent could not check from a metadata summary.
     left_to_the_pipeline: Tuple[str, ...]
+    #: Set if the inspected file holds cells outside the planned population.
+    input_requirement: Optional[str] = None
     status: str = "PRELIMINARY: needs the researcher's approval; nothing has been executed"
 
 
@@ -234,13 +342,14 @@ class ConfigurationPreview:
 # --- Reading JSON -------------------------------------------------------------
 
 
-def _check_type(where: str, value: Any, expected: type) -> None:
+def _check_type(where: str, value: Any, expected: Any) -> None:
     # bool is a subclass of int in Python, so True would pass as a count.
     if not isinstance(value, expected) or (expected is int and isinstance(value, bool)):
-        raise SchemaError(f"{where} must be of type {expected.__name__}, got {value!r}")
+        names = " or ".join(t.__name__ for t in (expected if isinstance(expected, tuple) else (expected,)))
+        raise SchemaError(f"{where} must be of type {names}, got {value!r}")
 
 
-def _read(cls: type, data: Any, where: str, types: Dict[str, type]) -> Dict[str, Any]:
+def _read(cls: type, data: Any, where: str, types: Dict[str, Any]) -> Dict[str, Any]:
     """Reject unknown fields, so that a typing error cannot look like missing information."""
     _check_type(where, data, dict)
     unknown = sorted(set(data) - {f.name for f in fields(cls)})
@@ -264,7 +373,12 @@ def read_request(data: Any) -> Tuple[BiologicalQuestion, DatasetMetadata]:
         raise SchemaError(f"request must contain exactly 'question' and 'dataset', got {sorted(data)}")
 
     question = _read(BiologicalQuestion, data["question"], "question", {"cell_type_specific": bool})
-    dataset = _read(DatasetMetadata, data["dataset"], "dataset", {"columns": dict, "raw_counts": bool})
+    types = {"columns": dict, "raw_counts": bool, "n_excluded": int, "provenance": dict}
+    texts = ("control_labels", "open_questions", "remarks")
+    dataset = _read(DatasetMetadata, data["dataset"], "dataset", {**types, **dict.fromkeys(texts, list)})
+    for name in texts:
+        if name in dataset:
+            dataset[name] = tuple(str(value) for value in dataset[name])
     if "name" not in dataset or "columns" not in dataset:
         raise SchemaError("dataset must state 'name' and 'columns'")
 

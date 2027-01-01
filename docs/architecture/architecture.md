@@ -1,11 +1,11 @@
 # Architecture
 
-This page describes the planning prototype. It reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. It cannot execute an analysis.
+This page describes the planning prototype. It inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. It cannot execute an analysis.
 
 | Functional today | Planned |
 |---|---|
 | Structured JSON request | Natural-language questions through a language model |
-| Metadata summary written by the researcher | Inspection of real dataset files |
+| Read-only inspection of `.h5ad` files; the researcher confirms the roles | Other file formats |
 | Capability registry with three analyses | More capabilities |
 | Deterministic validation and planning | Agent reasoning and tool selection |
 | Configuration preview, checked by the pipeline | Check of the input files |
@@ -20,7 +20,14 @@ Solid boxes exist. Dashed boxes are planned.
 
 ```mermaid
 flowchart TD
-    R[Researcher] --> J[JSON request]
+    D[(Dataset .h5ad)] --> INS[inspector.py]
+    INS --> PR[Profile: facts and proposals]
+    PR --> R[Researcher]
+    R --> ST[Study file: question and confirmed roles]
+    ST --> CO[confirmation.py]
+    PR --> CO
+    CO --> J[JSON request]
+    R --> J
     J --> CLI[cli.py]
     CLI --> S[schemas.py<br>checks the structure]
     S --> O[orchestrator.py]
@@ -37,8 +44,8 @@ flowchart TD
     PV --> R
 
     LLM[Language model]:::planned -.-> J
-    INS[Dataset inspection]:::planned -.-> J
     MCP[MCP server]:::planned -.-> O
+    MCP -.-> INS
     PV -.-> EX[Execution after approval]:::planned
 
     classDef planned stroke-dasharray: 5 5
@@ -47,6 +54,9 @@ flowchart TD
 | Module | Responsibility |
 |---|---|
 | `schemas.py` | The objects that components exchange. Rejects malformed input and keeps unknown information as `None` |
+| `inspector.py` | Reads a file and proposes roles. `inspect_dataset(path)` returns a `DatasetProfile` |
+| `confirmation.py` | Applies the decisions of the researcher to the file and builds a request |
+| `inspection_text.py` | Readable output of the two modules above |
 | `capabilities.py` | What the pipeline offers: purpose, requirements, limitations, settings, entry point |
 | `validation.py` | Checks one capability against one request |
 | `planner.py` | Selects the necessary pipeline modules and builds the plan |
@@ -54,6 +64,42 @@ flowchart TD
 | `orchestrator.py` | Connects the steps and decides to ask, refuse or plan |
 | `pipeline_adapter.py` | Translates a plan into the pipeline's configuration and asks the pipeline to check it |
 | `cli.py` | Reads the files and prints the result |
+
+### Inspection
+
+The steps are separate, because a program can count but cannot know what a label means.
+
+| Step | Who | Result |
+|---|---|---|
+| `inspect` | Program | **Observed** facts, and **candidates** with their reasons |
+| Study file | Researcher | **Confirmed** question, roles, controls, population and count matrix |
+| `confirm` | Program | Cells per group, units with both groups, and questions for everything left open |
+| `plan`, `preview` | Program | As for a request written by hand |
+
+- **Reading.** `h5py` opens the file read-only. Only one metadata column at a time is in memory, and at most 100,000 values of each matrix, in five blocks.
+- **Same content, other name.** Columns that divide the cells in the same way are shown as one candidate.
+- **Placeholders** such as `not_available` are reported. They are not changed to missing values.
+- **Changed files.** The profile has a fingerprint of each column. `confirm` refuses a confirmed column that has changed since the inspection (`DATASET_CHANGED`).
+- **Traceable.** Profile and request name the program version, the file with size and date, and the times. There is no checksum of the complete file, because this would read all of a large file.
+- **Untrusted content.** Links to other files are refused, and the readable output replaces control characters. A column with a different value for each cell is counted, but not listed.
+
+The study file has two parts: `question`, as in a [request](#5-request-format), and `confirmed`:
+
+| Field | Value | If left out |
+|---|---|---|
+| `columns` | Column and its role. Any column can have any role, also against a proposal | The planner asks for the roles that it needs |
+| `control_labels` | Labels of the non-targeting controls | A question |
+| `raw_counts` | `X` or `layers/<name>`; `false` if there are none | A question |
+| `population` | `all_cells`, or a column with the values to keep | A question, if the compared cells differ in condition or induction |
+
+### One function, several interfaces
+
+| Interface | How it reaches `inspect_dataset` | State |
+|---|---|---|
+| Python | Direct call. The result is a `DatasetProfile` | Available |
+| Command line | `cli.py` calls it and prints text or JSON | Available |
+| Skill for Codex and Claude Code | Tells the assistant to run the command line | Available |
+| MCP tool | Will call it directly, see the [contract](mcp-dataset-inspection.md) | Planned |
 
 ## 2. From request to plan
 
@@ -191,11 +237,13 @@ See the files in [`examples/`](../../examples). Unknown information is `null` or
 
 | Column field | Meaning |
 |---|---|
-| `role` | `perturbation`, `cell_type`, `donor`, `replicate`, `organoid`, `organoid_pool`, `batch` or `lane` |
+| `role` | `perturbation`, `cell_type`, `donor`, `replicate`, `organoid`, `organoid_pool`, `sample`, `batch`, `lane`, `guide`, `condition` or `induction` |
 | `n_unique` | Number of different values |
 | `n_missing` | Perturbed and control cells without a value |
 | `values` | The values, if there are few |
 | `n_units_with_both_groups` | Units that hold both perturbed and control cells |
+
+`confirm` also fills `source`, `counts_location`, `control_labels`, `population`, `n_excluded`, `open_questions`, `remarks` and `provenance`. Leave them out of a request written by hand.
 
 ### Runtime file
 
@@ -251,16 +299,18 @@ The clients look for skills in different folders. Symbolic links would avoid the
 | Needs only Python and the repository | Needs local infrastructure |
 |---|---|
 | Instructions, skills, planning, conflict detection | Check by the pipeline: its clone and its Python environment |
-| Preview without the check by the pipeline | Later: dataset inspection, execution on a cluster |
+| Preview without the check by the pipeline | Dataset inspection: the package `h5py` and access to the file. Later: execution on a cluster |
 
 ### Skills and MCP
 
-A skill is text that tells an assistant *how* to do a task. The Model Context Protocol (MCP) connects an assistant to a program that offers *functions* with defined inputs and outputs. The planned MCP server will offer planning and preview as such functions, also to clients without a terminal. The skills will remain useful, because they explain when to use a function and how to report its result. Both will call the same Python code.
+A skill is text that tells an assistant *how* to do a task. The Model Context Protocol (MCP) connects an assistant to a program that offers *functions* with defined inputs and outputs. The planned MCP server will offer inspection, planning and preview as such functions, also to clients without a terminal. The skills will remain useful, because they explain when to use a function and how to report its result. Both will call the same Python code.
 
 ## 7. Current limits
 
-- The agent trusts the metadata summary. It does not open the dataset.
-- It does not check cell numbers, confounding or statistical power.
+- A request written by hand is trusted. Only `confirm` compares metadata with the file.
+- Whether samples are independent cannot be read from a file. It rests on the statement of the researcher.
+- Only AnnData files since version 0.7 are read. Candidates are found by English names and by gene names.
+- It reports cell numbers of inspected files, but does not judge them. It does not check confounding or statistical power.
 - A preview does not check whether input files exist.
 - Input given under the pipeline section `samples` is not recognized and is reported as missing.
 - The skills have not been tested in conversations with a model.

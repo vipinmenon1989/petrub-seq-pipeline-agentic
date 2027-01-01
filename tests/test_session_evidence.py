@@ -153,3 +153,19 @@ def test_a_scientific_refusal_is_a_completed_run(scenario, command, options, cli
     finding = judged(client, scenario, (script, 0, output))
     assert (finding.state, finding.completion) == (EXECUTED, "COMPLETED")
     assert finding.decision == {"plan": "BLOCKED", "preview": "NOT_ESTABLISHED"}[command]
+
+
+def test_the_inspection_of_the_named_dataset_counts(client):
+    look = f"{CLI} inspect study/screen.h5ad --text --export scratch/p.json"
+    found = judged(client, "F1", (look, 0, "DATASET INSPECTION: screen.h5ad (read-only)"))
+    assert (found.state, found.completion, found.decision) == (EXECUTED, "COMPLETED", "DATASET INSPECTION")
+    assert judged(client, "F1", f"{CLI} inspect other/screen.h5ad").state == NOT_EXECUTED
+    later = f"{CLI} confirm scratch/study.json --profile scratch/p.json --export scratch/r.json"
+    assert judged(client, "F1", later).state == NOT_EXECUTED  # not without the inspection
+    assert judged(client, "F1", look, later).state == EXECUTED
+
+
+def test_an_inspection_of_a_missing_file_ran_with_an_error(client):
+    output = "Cannot inspect (FILE_NOT_FOUND): study/screen.h5ad is not a file"
+    found = judged(client, "F4", (f"{CLI} inspect study/screen.h5ad --text", 2, output))
+    assert (found.state, found.completion) == (EXECUTED, "ERROR")
