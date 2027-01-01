@@ -1,0 +1,30 @@
+{
+  "question": "Which genes change in each cell type when GENE-B2 is lost? A first look at all cells is enough.",
+  "fields": {
+    "objective": {
+      "value": "Find genes that change in each cell type when GENE-B2 is lost.",
+      "source": "suggested",
+      "reason": "the question in one sentence"
+    },
+    "perturbation": {
+      "value": "GENE-B2",
+      "source": "stated",
+      "quote": "GENE-B2 is lost"
+    },
+    "comparison_population": {
+      "value": "all cells",
+      "source": "stated",
+      "quote": "A first look at all cells"
+    },
+    "cell_type_specific": {
+      "value": true,
+      "source": "stated",
+      "quote": "in each cell type"
+    },
+    "requested_analysis": {
+      "value": "cell_type_analysis",
+      "source": "suggested",
+      "reason": "a first look inside each cell type, without a statement about independent samples"
+    }
+  }
+}

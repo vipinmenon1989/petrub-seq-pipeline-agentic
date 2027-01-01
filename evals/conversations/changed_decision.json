@@ -1,0 +1,157 @@
+{
+  "title": "D. First all cells, later only induced cells",
+  "note": "Illustrative fixture. The text and the interpretation were written by hand. No language model was used.",
+  "dataset": "generated:complete",
+  "steps": [
+    {
+      "action": "start",
+      "turn": {
+        "question": "I want to identify cell-type-specific transcriptional responses to GENE_A perturbation across donors, in all cells that carry a GENE_A guide.",
+        "fields": {
+          "objective": {
+            "value": "Identify cell-type-specific transcriptional responses to GENE_A perturbation that recur across donors.",
+            "source": "suggested",
+            "reason": "the question in one sentence"
+          },
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "GENE_A perturbation"
+          },
+          "cell_type_specific": {
+            "value": true,
+            "source": "stated",
+            "quote": "cell-type-specific transcriptional responses"
+          },
+          "replication_across": {
+            "value": "donor",
+            "source": "stated",
+            "quote": "across donors"
+          },
+          "requested_analysis": {
+            "value": "replicate_pseudobulk",
+            "source": "suggested",
+            "reason": "it tests whether an expression response recurs across independent samples",
+            "quote": "across donors"
+          },
+          "comparison_population": {
+            "value": "all cells that carry a GENE_A guide",
+            "source": "stated",
+            "quote": "all cells that carry a GENE_A guide"
+          }
+        }
+      }
+    },
+    {
+      "action": "propose",
+      "turn": {
+        "fields": {
+          "columns.target_gene": {
+            "value": "perturbation",
+            "source": "suggested",
+            "reason": "its values are gene names and 'non-targeting'"
+          },
+          "columns.cell_type": {
+            "value": "cell_type",
+            "source": "suggested",
+            "reason": "complete; 'cell_type_old' has 120 cells without a value"
+          },
+          "columns.donor_id": {
+            "value": "donor",
+            "source": "suggested",
+            "reason": "the only donor column"
+          },
+          "experimental_unit": {
+            "value": "donor_id",
+            "source": "suggested",
+            "reason": "the question asks for donors"
+          },
+          "control_population": {
+            "value": "non_targeting",
+            "source": "suggested",
+            "reason": "the file has 200 cells labelled 'non-targeting'"
+          },
+          "control_labels": {
+            "value": [
+              "non-targeting"
+            ],
+            "source": "suggested",
+            "reason": "the only label that looks like a control"
+          },
+          "raw_counts": {
+            "value": "layers/counts",
+            "source": "suggested",
+            "reason": "the sample holds whole numbers, in contrast to X"
+          },
+          "population": {
+            "value": "all_cells",
+            "source": "suggested",
+            "reason": "the question says all cells",
+            "quote": "all cells"
+          }
+        }
+      }
+    },
+    {
+      "action": "confirm",
+      "turn": {
+        "message": "Yes, that is all correct.",
+        "accept": [
+          "objective",
+          "perturbation",
+          "cell_type_specific",
+          "replication_across",
+          "requested_analysis",
+          "comparison_population",
+          "columns.target_gene",
+          "columns.cell_type",
+          "columns.donor_id",
+          "experimental_unit",
+          "control_population",
+          "control_labels",
+          "raw_counts",
+          "population"
+        ]
+      }
+    },
+    {
+      "action": "propose",
+      "turn": {
+        "message": "I changed my mind: please use induced cells only.",
+        "fields": {
+          "population": {
+            "value": {
+              "induction": [
+                "induced"
+              ]
+            },
+            "source": "suggested",
+            "reason": "this column separates induced from uninduced cells",
+            "quote": "induced cells only"
+          }
+        }
+      }
+    },
+    {
+      "action": "confirm",
+      "turn": {
+        "message": "Yes, replace it.",
+        "accept": [
+          "population"
+        ]
+      }
+    },
+    {
+      "action": "confirm",
+      "turn": {
+        "message": "Call them: induced cells that carry a GENE_A guide.",
+        "set": {
+          "comparison_population": {
+            "value": "induced cells that carry a GENE_A guide",
+            "quote": "induced cells that carry a GENE_A guide"
+          }
+        }
+      }
+    }
+  ]
+}

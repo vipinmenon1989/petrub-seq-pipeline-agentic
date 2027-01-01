@@ -1,0 +1,30 @@
+{
+  "title": "B. The question does not say what should be measured",
+  "note": "Illustrative fixture. The text and the interpretation were written by hand. No language model was used.",
+  "dataset": null,
+  "steps": [
+    {
+      "action": "start",
+      "turn": {
+        "question": "I want to understand what GENE_A does in my organoids.",
+        "fields": {
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "what GENE_A does"
+          }
+        },
+        "questions": [
+          {
+            "about": "objective",
+            "text": "What would show you what GENE_A does: changes of gene expression inside a cell type, or changes of the proportions of cell types?"
+          },
+          {
+            "about": "replication_across",
+            "text": "Should the effect recur across independent samples, and which are they: donors, organoid pools or others?"
+          }
+        ]
+      }
+    }
+  ]
+}

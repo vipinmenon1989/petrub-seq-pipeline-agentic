@@ -5,6 +5,9 @@
 /CLAUDE.local.md
 /.claude/settings.local.json
 
+# Study records: private questions, answers and paths
+*.study.json
+
 # Recorded conversations with AI assistants and their assessment
 /evals/records/
 *.jsonl

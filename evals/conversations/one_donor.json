@@ -1,0 +1,39 @@
+{
+  "title": "C. One donor on four lanes, described in words",
+  "note": "Illustrative fixture. The text and the interpretation were written by hand. No language model was used.",
+  "dataset": null,
+  "steps": [
+    {
+      "action": "start",
+      "turn": {
+        "question": "I have one donor sequenced across four lanes. Determine whether the effects reproduce across donors.",
+        "fields": {
+          "objective": {
+            "value": "Determine whether the effects reproduce across donors.",
+            "source": "stated",
+            "quote": "Determine whether the effects reproduce across donors"
+          },
+          "replication_across": {
+            "value": "donor",
+            "source": "stated",
+            "quote": "reproduce across donors"
+          },
+          "design": {
+            "value": {
+              "donor": 1,
+              "lane": 4
+            },
+            "source": "stated",
+            "quote": "one donor sequenced across four lanes"
+          },
+          "requested_analysis": {
+            "value": "replicate_pseudobulk",
+            "source": "suggested",
+            "reason": "it tests recurrence across independent samples",
+            "quote": "reproduce across donors"
+          }
+        }
+      }
+    }
+  ]
+}

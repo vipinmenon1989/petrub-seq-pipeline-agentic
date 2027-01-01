@@ -24,7 +24,7 @@ COMPLETED, ERROR = "COMPLETED", "ERROR"
 OWN, SUCCESS_ONLY, UNKNOWN = "own", "success only", "unknown"
 
 PLANNER = re.compile(
-    r"perturbseq[_-]agent(\.cli|/cli\.py|\s+(plan|preview|inspect|confirm)\b)|(from|import) perturbseq_agent"
+    r"perturbseq[_-]agent(\.cli|/cli\.py|\s+(plan|preview|inspect|confirm|study)\b)|(from|import) perturbseq_agent"
 )
 # Programs that only show or search text. Their arguments are never a run of the planner.
 READERS = {"cat", "echo", "printf", "grep", "egrep", "rg", "sed", "awk", "head", "tail", "less", "ls", "find", "wc"}
@@ -38,6 +38,7 @@ DECISION = {
         r'^\s+scientific feasibility\s+([A-Z_]+)\s*$|^\s*"scientific_feasibility": "([A-Z_]+)"', re.MULTILINE
     ),
     "inspect": re.compile(r'^(DATASET INSPECTION): |^\s*"status": "(PROPOSALS ONLY)', re.MULTILINE),
+    "study": re.compile(r"^STUDY: ([A-Z_]+)\s*$", re.MULTILINE),
     "confirm": re.compile(r'^(PLANNING REQUEST) from|^\s*"(confirmed_at)": ', re.MULTILINE),
 }
 REFUSED_INPUT = re.compile(
@@ -271,10 +272,12 @@ def _read_arguments(arguments: List[str], folder: Optional[str]) -> Optional[Cal
             values[name] = value if equals else rest.pop(0)
         elif word in ("-h", "--help"):
             return Call("help", None, None)
-        elif not word.startswith("-"):
+        elif word == "-" or not word.startswith("-"):
             files.append(word)
         elif word != "--text":
             return None
+    if arguments[0] == "study":
+        files = files[1:2]  # after the action comes the record; the turn can be '-'
     request = _resolve(files[0], folder) if len(files) == 1 else None
     runtime = _resolve(values["--runtime"], folder) if "--runtime" in values else None
     if (files and request is None) or ("--runtime" in values and runtime is None):
