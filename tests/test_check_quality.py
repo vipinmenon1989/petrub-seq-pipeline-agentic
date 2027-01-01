@@ -1,6 +1,7 @@
 """The quality checks must fail when they should. A check that always passes protects nothing."""
 
 import re
+import sys
 from pathlib import Path
 
 import check_quality
@@ -74,6 +75,17 @@ def test_a_missing_tool_is_not_a_pass(monkeypatch, capsys):
     monkeypatch.setattr(check_quality, "tool", missing)
     assert check_quality.main(["--only", "lint"]) == 1
     assert "NOT RUN" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "output, accepted",
+    [("print('17 passed in 1s')", True), ("print('1 skipped')", False), ("print('2 passed, 1 skipped')", False)],
+)
+def test_skipped_server_tests_are_not_a_pass(output, accepted, monkeypatch):
+    monkeypatch.setattr(check_quality, "tool", lambda module: sys.executable)
+    real = check_quality.run
+    monkeypatch.setattr(check_quality, "run", lambda *command, **options: real(sys.executable, "-c", output))
+    assert (not check_quality.check_mcp().problems) is accepted
 
 
 def test_a_push_names_its_commits_and_a_deleted_branch_has_none():

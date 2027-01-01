@@ -20,6 +20,7 @@ from perturbseq_agent.orchestrator import run
 from perturbseq_agent.pipeline_adapter import preview
 from perturbseq_agent.schemas import DatasetChangedError, DatasetProfile, SchemaError, read_request, read_runtime
 from perturbseq_agent.state import State
+from perturbseq_agent.workspace import Workspace
 
 ROOT = Path(__file__).parents[1]
 STUDY = json.loads((ROOT / "examples" / "studies" / "synthetic_screen.json").read_text())
@@ -302,9 +303,12 @@ def test_the_commands_work_together_and_replace_no_file(dataset, tmp_path, capsy
 # Contracts with other interfaces
 
 
-def test_the_mcp_contract_describes_the_real_output():
+def test_the_contract_describes_the_real_output(tmp_path):
     text = (ROOT / "docs" / "architecture" / "mcp-dataset-inspection.md").read_text(encoding="utf-8")
-    tool = json.loads(re.search(r"## Definition.*?```json\n(.*?)```", text, re.DOTALL)[1])
-    assert set(tool["outputSchema"]["properties"]) == {f.name for f in fields(DatasetProfile)}
-    assert set(tool["outputSchema"]["required"]) <= set(tool["outputSchema"]["properties"])
+    rows = re.findall(r"^\| `(\w+)` \| (yes|no) \| (yes|no) \|", text, re.MULTILINE)
+    assert {name for name, function, _ in rows if function == "yes"} == {f.name for f in fields(DatasetProfile)}
+    (tmp_path / "data").mkdir()
+    make_demo_dataset.write(tmp_path / "data" / "screen.h5ad")
+    shown = Workspace([tmp_path / "data"], tmp_path / "studies").inspect_dataset("screen.h5ad")
+    assert {name for name, _, tool in rows if tool == "yes"} == set(shown)
     assert dict(re.findall(r"^\| `([A-Z0-9_]+)` \| (.+?) \|$", text, re.MULTILINE)) == ERROR_CODES

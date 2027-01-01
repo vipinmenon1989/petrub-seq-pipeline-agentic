@@ -1,0 +1,13 @@
+# Example for .codex/config.toml in the root of this repository. Replace /path/to/ with your folder.
+[mcp_servers.perturbseq]
+command = ".venv-mcp/bin/python"
+args = [
+    "-m", "perturbseq_agent.cli", "mcp",
+    "--data-dir", "scratch/mcp/data",
+    "--studies-dir", "scratch/mcp/studies",
+]
+cwd = "/path/to/petrub-seq-pipeline-agentic"
+env = { PYTHONPATH = "src:workspace/perturbseq-pipeline/src" }
+enabled = true
+startup_timeout_sec = 30
+tool_timeout_sec = 600 # also covers the time in which you read the form

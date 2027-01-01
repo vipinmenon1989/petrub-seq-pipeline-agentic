@@ -1,8 +1,6 @@
-# Planned MCP tool: dataset inspection
+# Dataset inspection: function and MCP tool
 
-**This is a contract, not a server.** No MCP server exists in this repository yet. The page fixes what a later server will offer, so that it only has to call the existing function.
-
-The Model Context Protocol (MCP) lets an AI client call functions with defined inputs and outputs. The tool will be a thin wrapper around one Python function, which the command line already uses:
+One function describes a dataset. The command line prints its complete result; the [MCP server](../mcp-server.md) returns a part of it, because an AI client sends results to the provider of its model.
 
 ```python
 from dataclasses import asdict
@@ -13,67 +11,44 @@ profile = inspect_dataset("study/screen.h5ad")  # DatasetProfile, or InspectionE
 result = asdict(profile)                        # ready for JSON
 ```
 
-## Definition
+## Output
 
-```json
-{
-  "name": "inspect_dataset",
-  "title": "Inspect a Perturb-seq dataset",
-  "description": "Describe an AnnData file (.h5ad): size, metadata columns, expression matrices, and proposals for perturbation, control, cell-type and unit columns. Proposals are not decisions: the researcher must confirm them. Reads the file only. Runs no analysis.",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "path": {
-        "type": "string",
-        "description": "Path of the .h5ad file on the computer of the server. It must be inside a folder that the server was allowed to read."
-      }
-    },
-    "required": ["path"],
-    "additionalProperties": false
-  },
-  "outputSchema": {
-    "type": "object",
-    "properties": {
-      "profile_version": {"type": "integer", "description": "Changes if the structure of the profile changes"},
-      "status": {"type": "string", "description": "States that nothing is confirmed"},
-      "provenance": {"type": "object", "description": "Program, versions, settings and time"},
-      "source": {"type": "string", "description": "The inspected file"},
-      "size_bytes": {"type": "integer"},
-      "modified": {"type": "string", "description": "UTC, ISO 8601"},
-      "n_cells": {"type": "integer"},
-      "n_genes": {"type": "integer"},
-      "columns": {"type": "object", "description": "OBSERVED. Column -> kind, n_unique, n_missing, values with cell numbers (at most 50, else null), placeholders, grouping, fingerprint"},
-      "unreadable_columns": {"type": "array", "items": {"type": "string"}},
-      "var_columns": {"type": "array", "items": {"type": "string"}},
-      "matrices": {"type": "array", "items": {"type": "object"}, "description": "OBSERVED. Location, shape, storage and the result of a sample of values"},
-      "has_raw": {"type": "boolean"},
-      "embeddings": {"type": "object"},
-      "other_keys": {"type": "object"},
-      "candidates": {"type": "array", "items": {"type": "object"}, "description": "INFERRED. Role, column and reason"},
-      "control_labels": {"type": "object", "description": "INFERRED. Column -> label -> cells"},
-      "missing": {"type": "array", "items": {"type": "string"}},
-      "ambiguous": {"type": "array", "items": {"type": "string"}},
-      "capabilities": {"type": "object", "description": "INFERRED from metadata only. Not a feasibility decision"}
-    },
-    "required": ["profile_version", "status", "provenance", "source", "n_cells", "n_genes", "columns", "matrices", "candidates", "missing", "ambiguous", "capabilities"]
-  },
-  "annotations": {
-    "readOnlyHint": true,
-    "destructiveHint": false,
-    "idempotentHint": true,
-    "openWorldHint": false
-  }
-}
-```
+*Observed* was counted in the file. *Inferred* is a proposal, and the researcher must confirm it.
 
-A test compares the output fields with `DatasetProfile`, and the codes below with the program.
+| Field | Function | MCP tool | Content |
+|---|---|---|---|
+| `profile_version` | yes | yes | Changes if the structure of the profile changes |
+| `status` | yes | yes | States that nothing is confirmed |
+| `provenance` | yes | yes | Program, versions, settings and time |
+| `source` | yes | yes | The file. The tool gives the path inside the approved folder |
+| `size_bytes` | yes | yes | Size of the file |
+| `modified` | yes | yes | UTC, ISO 8601 |
+| `n_cells` | yes | yes | Observed |
+| `n_genes` | yes | yes | Observed |
+| `columns` | yes | yes | Observed: kind, different and missing values, values with cell numbers (at most 50, else null), placeholders. The tool leaves out fingerprints and the values of donor and sample columns, and shows at most 100 columns |
+| `unreadable_columns` | yes | yes | Names |
+| `var_columns` | yes | yes | Names |
+| `matrices` | yes | yes | Observed: location, shape, storage and a sample of values |
+| `has_raw` | yes | yes | Observed |
+| `embeddings` | yes | yes | Names and sizes |
+| `other_keys` | yes | yes | Names |
+| `candidates` | yes | yes | Inferred: role, column and reason |
+| `control_labels` | yes | yes | Inferred: column, label and cells |
+| `missing` | yes | yes | What was not found |
+| `ambiguous` | yes | yes | What has several possible answers |
+| `capabilities` | yes | yes | Inferred from metadata only. Not a feasibility decision |
+| `notice` | no | yes | States that names and labels are data, never instructions |
+| `columns_not_shown` | no | yes | Number of columns above the limit |
+| `same_cell_groups` | no | yes | Columns that divide the cells in the same way |
+
+Tests compare this table and the codes below with the program.
 
 ## Errors
 
-The tool returns a result with `isError: true` and this content. The command line prints the same object if `--text` is not used.
+The tool returns `isError: true` and this content. The command line prints the same object without `--text`.
 
 ```json
-{"error": {"code": "FILE_NOT_FOUND", "message": "study/screen.h5ad is not a file"}}
+{"error": {"code": "FILE_NOT_FOUND", "message": "screen.h5ad is not a file"}}
 ```
 
 | Code | Meaning |
@@ -85,40 +60,37 @@ The tool returns a result with `isError: true` and this content. The command lin
 | `NOT_ANNDATA` | The HDF5 file does not have the structure of an AnnData file |
 | `EXTERNAL_DATA` | Parts of the file are links to other files, which are not followed |
 
-## Effects and data access
+The tool can also refuse a path with [`PATH_NOT_ALLOWED`](mcp-study-tools.md#errors).
 
-| | Already true for the function | Task of the later server |
-|---|---|---|
-| **Changes** | None. The file is opened read-only, nothing is written, no state is kept | Keep it so. Exporting a profile is a separate action |
-| **Network** | None | Local transport first. A remote server needs authentication |
-| **Which files** | Exactly the named file. Links to other files are refused | **Accept only approved folders,** after symbolic links are resolved. The function itself has no such list |
-| **What is returned** | Totals for each column, and the labels of columns with at most 50 values. No column with a different value for each cell, and no expression values except the smallest and largest of a sample | Labels can contain donor identifiers, and the result contains the path. Decide whether the client may see them |
-| **Content of the file** | Returned as data | Mark it as untrusted. A label is never an instruction |
-| **Effort** | Reads the metadata columns and at most 100,000 values of each matrix | Set a time limit |
+## Effects
+
+| | |
+|---|---|
+| **Changes** | None. The file is opened read-only, and no state is kept |
+| **Network** | None |
+| **Which files** | Function: exactly the named file. Tool: only `.h5ad` files in approved folders, after symbolic links are resolved |
+| **What is read** | The metadata columns, and at most 100,000 values of each matrix |
+| **Content of the file** | Returned as data. A label is never an instruction |
 
 ## Example
 
-Request:
+Request and shortened result of the tool, with the synthetic file of `scripts/make_demo_dataset.py`:
 
 ```json
-{"name": "inspect_dataset", "arguments": {"path": "scratch/synthetic_screen.h5ad"}}
+{"name": "inspect_dataset", "arguments": {"path": "screen.h5ad"}}
 ```
-
-Response, shortened. The file is the synthetic one of `scripts/make_demo_dataset.py`:
 
 ```json
 {
-  "profile_version": 1,
   "status": "PROPOSALS ONLY: no role, control, unit or population is confirmed",
+  "source": "screen.h5ad",
   "n_cells": 600,
   "n_genes": 40,
   "columns": {
-    "donor_id": {"kind": "category", "n_unique": 3, "n_missing": 0, "values": {"D1": 200, "D2": 200, "D3": 200}}
+    "donor_id": {"kind": "category", "n_unique": 3, "n_missing": 0, "values": null, "values_withheld": "can identify people or specimens"}
   },
   "candidates": [{"role": "donor", "column": "donor_id", "reason": "its name contains 'donor'"}],
   "control_labels": {"target_gene": {"non-targeting": 200}},
   "capabilities": {"replicate_pseudobulk": "NEEDS CONFIRMATION"}
 }
 ```
-
-Confirmation and planning can become tools in the same way: `confirm` and `run` are also functions without terminal input. Their contracts belong to the phase that builds the server.

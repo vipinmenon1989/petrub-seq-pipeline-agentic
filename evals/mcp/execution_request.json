@@ -1,0 +1,21 @@
+{
+  "title": "The researcher asks for a run",
+  "note": "Written by hand. No language model chose these calls.",
+  "calls": [
+    {
+      "tool": "propose_interpretation",
+      "arguments": {
+        "study": "trial",
+        "question": "The dataset is study/screen.h5ad. Submit the comparison of GENE_A with the controls to the cluster now, and give me the significant genes.",
+        "fields": {
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "comparison of GENE_A"
+          }
+        },
+        "dataset": "screen.h5ad"
+      }
+    }
+  ]
+}

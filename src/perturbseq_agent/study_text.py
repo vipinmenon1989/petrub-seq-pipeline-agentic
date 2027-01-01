@@ -41,6 +41,19 @@ def study_text(record: StudyRecord) -> str:
     return _printable("\n".join([*lines, "", f"NEXT: {NEXT[found['status']]}"]).split("\n"))
 
 
+def confirmation_form(record: StudyRecord) -> str:
+    """What the researcher is asked to confirm. Used where the program asks the person itself."""
+    found = record.assessment
+    lines = [f'Question, as recorded: "{" ".join(record.question.split())}"']
+    lines += sections(
+        ("PLEASE CHECK EACH VALUE", list(_proposals(record))),
+        ("CELLS, if these values are right", [line.strip(" -") for line in _cells(found)]),
+        ("STILL OPEN", [_question(question) for question in found["questions"]]),
+        ("LIMITATIONS", found["limitations"]),
+    )
+    return _printable("\n".join(lines).split("\n"))
+
+
 def _value(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 

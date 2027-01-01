@@ -33,7 +33,7 @@ Never bypass a failing check to publish a change. Correct the cause, or discuss 
 ## A new capability
 
 - **One implementation.** A Python function with explicit inputs, a structured result that converts to JSON, and errors with fixed codes. It does not print, ask in the terminal or keep state. `inspect_dataset` is the model.
-- **Thin interfaces.** The command line, the skills and the planned MCP server use this function. None of them has its own version.
+- **Thin interfaces.** The command line, the skills and the MCP server use this function. None of them has its own version.
 - **Existing checks.** Add tests to `tests/`; `check_quality.py` and CI then run them. Change the workflow only if a new kind of check is needed.
 - **Optional packages stay optional.** Planning must work without them.
 - **Provenance in proportion.** State the program version, the input and the time, and separate observed from inferred. Do not read a large file again only for this.
@@ -52,6 +52,16 @@ python scripts/check_quality.py --mode standalone
 `pip` must be version 25.1 or later for `--group`. With the scientific pipeline ([setup](README.md#local-setup-with-the-pipeline)), run the command without `--mode`.
 
 If you use the environment of the pipeline, do not install the tools there. The script also finds Ruff, `build` and `twine` in `.venv/`, while the tests run in the active environment.
+
+The check `mcp` needs the official MCP SDK, in an environment of its own, so that nothing else depends on it:
+
+```bash
+python3.11 -m venv .venv-mcp
+.venv-mcp/bin/python -m pip install --upgrade pip
+.venv-mcp/bin/python -m pip install --group mcp --group test --group pipeline-check
+```
+
+The script finds `.venv-mcp/` by itself. The SDK already brings `jsonschema`. It is limited to version 2, because version 3 may change the interface. `mcp_server.py` is the only module in `src/` that imports it; keep it so. A tool must not print, must not open a file outside `workspace.py`, and needs a test.
 
 To run the checks automatically before each push, activate the hook for this clone:
 

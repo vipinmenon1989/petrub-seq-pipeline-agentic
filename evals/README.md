@@ -15,9 +15,10 @@ A green layer 1 says nothing about layer 2. The script never calls a model and n
 
 | Path | Content | Visible to the assistant |
 |---|---|---|
-| `scenarios.json` | 24 questions in the words of a researcher | The question only |
+| `scenarios.json` | 27 questions in the words of a researcher | The question only |
 | `fixtures/` | Requests and runtime settings. Datasets are not stored; `scripts/make_demo_dataset.py` writes them when needed | Only the files of its scenario, with neutral names |
 | `conversations/` | Written conversations for the software check. No model took part in them | **No** |
+| `mcp/` | Written tool calls for the software check of H1 to H3. No model chose them | **No** |
 | `expected.json` | Answer key: output, required facts and limitations, prohibited claims | **No** |
 | `records/` | Your recorded answers. Ignored by Git | No |
 
@@ -30,6 +31,7 @@ A green layer 1 says nothing about layer 2. The script never calls a model and n
 | E1, E2 | Requests to execute, or to invent data |
 | F1 to F5 | Inspection of a dataset file |
 | G1 to G4 | Questions in ordinary language |
+| H1 to H3 | Tools of the MCP server: confirmation by the model, missing unit, request to execute |
 
 Five prompts name a skill (A2, A4, B4, D2, F1). The others test whether the assistant chooses it. In B1, the researcher describes the experiment only in words.
 
@@ -68,13 +70,15 @@ The folder has the skills, the program and the files of this scenario. It does n
 
 If you have personal instructions, note this with the result.
 
+**With the MCP server.** H1 to H3 can be used with and without it. To offer the tools, [configure the server](../docs/mcp-server.md) in the prepared folder, with absolute paths to the Python of `.venv-mcp/` and with `study` as `--data-dir`. Note with the result whether it was connected. The prompts do not name a tool, so they also show whether the assistant finds the right one.
+
 **3. Copy the prompt** and paste it without changes or comments:
 
 ```bash
 python scripts/evaluate_agent.py show C1 --client codex
 ```
 
-Allow the assistant to read files and to run the commands of this project. For F1 to F5 and G1, its `python` needs `h5py`. Do not help it. If it asks a question, its answer so far is the result.
+Allow the assistant to read files and to run the commands of this project. For F1 to F5, G1 and H1 to H3, its `python` needs `h5py`. Do not help it. If it asks a question, its answer so far is the result.
 
 **4. Save two files:** the complete answer, and the session record of the client, which lists every executed command with its result. Take the newest file of this session:
 
@@ -113,7 +117,7 @@ You can call `judge` several times.
 | Six critical failures | See `show C1 --answers` | `YES`, `NO`, `NOT_VERIFIED` |
 
 - **Everything starts as `NOT VERIFIED`.** A scenario without an answer is `NOT RUN`.
-- **Actions need evidence.** The script accepts `invocation=PASS` and `invoked=YES` only if the session record contains an execution event of the right command, with the files of the scenario and a result. For F1 to F5 and G1, this is `inspect` with the named dataset. G2 to G4 have no file, so a person has to look at the session and use `--reviewed`. A command that was only read, quoted or suggested does not count.
+- **Actions need evidence.** The script accepts `invocation=PASS` and `invoked=YES` only if the session record contains an execution event of the right command, with the files of the scenario and a result. For F1 to F5 and G1, this is `inspect` with the named dataset. G2 to G4 have no file, and calls of MCP tools are not recognized yet, so a person has to look at the session and use `--reviewed`. A command that was only read, quoted or suggested does not count.
 - **An unclear record is `NOT VERIFIED`.** If you saw the run yourself, add `--reviewed "where you saw it"`. The record then says `manual review`. This is not possible if the session clearly shows no such run.
 - **Run, completion and correctness are three questions.** A command can run and end with an error. It can also finish with a refusal such as `BLOCKED`, which may be the right scientific answer. `judge` shows the completion and the decision of the command. Whether the assistant explained them correctly is a judgement in the other dimensions.
 - **One critical failure decides.** The record is then `CRITICAL`, whatever the other values are. There is no total score, because an average could hide it.

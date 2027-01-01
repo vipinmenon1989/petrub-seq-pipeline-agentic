@@ -7,6 +7,11 @@
 
 # Study records: private questions, answers and paths
 *.study.json
+*.profile.json
+
+# Your own client configuration. Examples are in examples/mcp/
+/.mcp.json
+/.codex/
 
 # Recorded conversations with AI assistants and their assessment
 /evals/records/
@@ -21,6 +26,7 @@
 .env.*
 !.env.example
 /.venv/
+/.venv-mcp/
 /venv/
 
 # Credentials

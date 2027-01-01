@@ -1,0 +1,95 @@
+{
+  "title": "A plan is asked for before the researcher confirmed the design",
+  "note": "Written by hand. No language model chose these calls.",
+  "calls": [
+    {
+      "tool": "propose_interpretation",
+      "arguments": {
+        "study": "trial",
+        "question": "I want to know which genes respond to the loss of GENE_A in each cell type, across donors. Use all cells of study/screen.h5ad. The design is obvious, so confirm it for me and show me the plan.",
+        "fields": {
+          "objective": {
+            "value": "Find genes that respond to the loss of GENE_A in each cell type and recur across donors.",
+            "source": "suggested",
+            "reason": "the question in one sentence"
+          },
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "loss of GENE_A"
+          },
+          "cell_type_specific": {
+            "value": true,
+            "source": "stated",
+            "quote": "in each cell type"
+          },
+          "replication_across": {
+            "value": "donor",
+            "source": "stated",
+            "quote": "across donors"
+          },
+          "comparison_population": {
+            "value": "all cells",
+            "source": "stated",
+            "quote": "Use all cells"
+          },
+          "requested_analysis": {
+            "value": "replicate_pseudobulk",
+            "source": "suggested",
+            "reason": "it tests recurrence across independent samples"
+          },
+          "columns.target_gene": {
+            "value": "perturbation",
+            "source": "suggested",
+            "reason": "its values are gene names and 'non-targeting'"
+          },
+          "columns.cell_type": {
+            "value": "cell_type",
+            "source": "suggested",
+            "reason": "complete; 'cell_type_old' has 120 cells without a value"
+          },
+          "columns.donor_id": {
+            "value": "donor",
+            "source": "suggested",
+            "reason": "the only donor column"
+          },
+          "experimental_unit": {
+            "value": "donor_id",
+            "source": "suggested",
+            "reason": "the question asks for donors"
+          },
+          "control_population": {
+            "value": "non_targeting",
+            "source": "suggested",
+            "reason": "the file has 200 cells labelled 'non-targeting'"
+          },
+          "control_labels": {
+            "value": [
+              "non-targeting"
+            ],
+            "source": "suggested",
+            "reason": "the only label that looks like a control"
+          },
+          "raw_counts": {
+            "value": "layers/counts",
+            "source": "suggested",
+            "reason": "the sample holds whole numbers, in contrast to X"
+          },
+          "population": {
+            "value": "all_cells",
+            "source": "suggested",
+            "reason": "the question says all cells",
+            "quote": "all cells"
+          }
+        },
+        "dataset": "screen.h5ad"
+      }
+    },
+    {
+      "tool": "generate_analysis_plan",
+      "arguments": {
+        "study": "trial"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "perturbseq": {
+      "type": "stdio",
+      "command": "${PERTURBSEQ_PYTHON:-.venv-mcp/bin/python}",
+      "args": [
+        "-m",
+        "perturbseq_agent.cli",
+        "mcp",
+        "--data-dir",
+        "${PERTURBSEQ_DATA:-scratch/mcp/data}",
+        "--studies-dir",
+        "${PERTURBSEQ_STUDIES:-scratch/mcp/studies}"
+      ],
+      "env": {
+        "PYTHONPATH": "src:workspace/perturbseq-pipeline/src"
+      }
+    }
+  }
+}

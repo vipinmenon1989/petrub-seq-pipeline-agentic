@@ -1,6 +1,6 @@
 # Architecture
 
-This page describes the planning prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. It cannot execute an analysis.
+This page describes the planning prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. People use it on the command line, and AI clients also through a local MCP server. It cannot execute an analysis.
 
 | Functional today | Planned |
 |---|---|
@@ -11,7 +11,7 @@ This page describes the planning prototype. It records the interpretation of a q
 | Deterministic validation and planning | Agent reasoning and tool selection |
 | Configuration preview, checked by the pipeline | Check of the input files |
 | Study record that can be resumed; workflow states up to `AWAITING_APPROVAL` | Approval, execution on SLURM, monitoring, recovery |
-| Command line; skills for Codex and Claude Code | MCP server |
+| Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) | Remote server for several users |
 
 The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the checks and refusals of the code do not depend on a model.
 
@@ -50,8 +50,13 @@ flowchart TD
     PR --> IN
     SR -- questions, proposals --> AI
     SR -- confirmed values only --> CO
-    MCP[MCP server]:::planned -.-> O
-    MCP -.-> INS
+    AI <--> MCP[mcp_server.py<br>seven tools]
+    MCP --> WS[workspace.py<br>approved folders]
+    WS --> INS
+    WS --> IN
+    WS --> O
+    WS --> AD
+    MCP -- form --> R
     PV -.-> EX[Execution after approval]:::planned
 
     classDef planned stroke-dasharray: 5 5
@@ -71,7 +76,9 @@ flowchart TD
 | `state.py` | Allowed workflow states and their history |
 | `orchestrator.py` | Connects the steps and decides to ask, refuse or plan |
 | `pipeline_adapter.py` | Translates a plan into the pipeline's configuration and asks the pipeline to check it |
-| `cli.py` | Reads the files and prints the result |
+| `workspace.py` | The border for AI clients: approved folders, private records, what may leave the program |
+| `mcp_server.py` | Registers the operations of `workspace.py` as MCP tools, and asks the researcher. The only module that needs the MCP SDK |
+| `cli.py` | Reads the files and prints the result. Starts the server |
 
 ### Inspection
 
@@ -146,7 +153,7 @@ Each value in a study has a source, and the sources are never mixed:
 | Python | Direct call. The result is a `DatasetProfile` | Available |
 | Command line | `cli.py` calls it and prints text or JSON | Available |
 | Skill for Codex and Claude Code | Tells the assistant to run the command line | Available |
-| MCP tool | Will call it directly, see the [contract](mcp-dataset-inspection.md) | Planned |
+| MCP tool | `workspace.py` checks the path, calls it and returns a [part of the result](mcp-dataset-inspection.md) | Available |
 
 ## 2. From request to plan
 
@@ -350,9 +357,62 @@ The clients look for skills in different folders. Symbolic links would avoid the
 
 ### Skills and MCP
 
-A skill is text that tells an assistant *how* to do a task. The Model Context Protocol (MCP) connects an assistant to a program that offers *functions* with defined inputs and outputs. The planned MCP server will offer inspection, planning and preview as such functions, also to clients without a terminal. The skills will remain useful, because they explain when to use a function and how to report its result. Both will call the same Python code.
+A skill is text that tells an assistant *how* to do a task. The Model Context Protocol (MCP) connects an assistant to a program that offers *functions* with defined inputs and outputs. The [MCP server](../mcp-server.md) offers inspection, conversation, planning and preview as such functions. The skills remain useful, because they explain when to use a function and how to report its result. Both call the same Python code.
 
-## 7. Current limits
+## 7. The MCP server
+
+```mermaid
+sequenceDiagram
+    actor R as Researcher
+    participant H as Host with client<br>(Claude Code, Codex)
+    participant M as Language model<br>(provider)
+    participant S as MCP server<br>(local process)
+    participant P as Python functions
+    H->>S: start process, server/discover, tools/list
+    S-->>H: seven tools with schemas
+    R->>H: question
+    H->>M: question and tool descriptions
+    M-->>H: call propose_interpretation
+    H->>S: tools/call (JSON-RPC, standard input)
+    S->>P: check path, quotes and design
+    P-->>S: state of the study
+    S-->>H: result (standard output)
+    H->>M: result
+    M-->>H: call confirm_study_design
+    H->>S: tools/call
+    S-->>H: form, written from the record
+    H->>R: show the form
+    R-->>H: agree, or write what is wrong
+    H->>S: answer
+    S->>P: store the answer
+    S-->>H: CONFIRMED
+```
+
+| Decision | Reason |
+|---|---|
+| Official Python SDK, version 2 | It follows the protocol, old and new. Writing the protocol again would add code that is not about biology |
+| Optional, in its own environment | Planning needs no package, and the SDK needs a newer Python |
+| Standard input and output only | One user, one computer. No port, no account, no encryption to manage. The operating system already decides which user may read which file |
+| `workspace.py` without MCP code | The border can be tested without a client, and another protocol could use it |
+| No session in the server | The name of a study is the handle and the record is a file. A restart loses nothing |
+| No orchestrator with its own plan | The model of the client chooses the tool. The state of the study decides whether the step is possible, and each result names the next one |
+| The form is written by the server | A model can describe a proposal wrongly. The researcher confirms the text of the program, not that of the model |
+
+**On a cluster** these are four different things. The server is a small program next to the client, on a login or development node. SLURM distributes long calculations to compute nodes. Apptainer packs the software for such a calculation. A remote server would serve several people over a network, with accounts and encryption. Only the first one exists. The others can later stand behind the same functions, after an approval that the model cannot give.
+
+### Requirements for later execution
+
+Not implemented. The main target is an institutional cluster with SLURM, and **Apptainer is the preferred container runtime for production**. Execution and deployment have to support:
+
+- Apptainer images (SIF) and reproducible environments
+- SLURM jobs, with CPU and GPU resources where an analysis needs them
+- Only approved folders mounted into a container
+- Versioned execution configurations
+- Monitoring, recovery and provenance of jobs
+
+Compatibility with Docker or OCI images can be added for cloud use when there is a reason.
+
+## 8. Current limits
 
 - A request written by hand is trusted. Only `confirm` compares metadata with the file.
 - Whether samples are independent cannot be read from a file. It rests on the statement of the researcher.
@@ -361,7 +421,7 @@ A skill is text that tells an assistant *how* to do a task. The Model Context Pr
 - A preview does not check whether input files exist.
 - Input given under the pipeline section `samples` is not recognized and is reported as missing.
 - The skills have not been tested in conversations with a model.
-- The code cannot see whether a sentence was understood correctly, or whether a person wrote a recorded answer.
+- The code cannot see whether a sentence was understood correctly, or whether a person gave a recorded answer. The MCP server asks through the client, and a client can be set up to answer automatically.
 - A study has one requested analysis. A second question needs a second study.
 - Screens with several perturbations per cell are not described by the request format.
 - The minimum number of units is the default of the pipeline and cannot be changed in the request.

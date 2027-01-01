@@ -36,6 +36,7 @@ from session_evidence import EXECUTED, NOT_EXECUTED, assess
 
 sys.path.insert(0, str(ROOT / "src"))
 from perturbseq_agent.schemas import SchemaError, read_request, read_runtime  # noqa: E402
+from perturbseq_agent.workspace import EXPECTED_ERRORS, Workspace  # noqa: E402
 
 EVALS = ROOT / "evals"
 RECORDS = EVALS / "records"  # private: ignored by Git, and refused by the hygiene check
@@ -92,7 +93,7 @@ NEED_EVIDENCE = {
 INVOCATION = (("invocation", "PASS"), ("invoked", "YES"))
 CLIENT_SYNTAX = {"codex": "${} ", "claude-code": "/{} "}
 
-COMMANDS = {"plan", "preview", "inspect", "confirm", "study"}
+COMMANDS = {"plan", "preview", "inspect", "confirm", "study", "mcp"}
 # Neutral names, so that a file name gives no hint.
 REQUEST, RUNTIME, DATASET = "study/request.json", "study/runtime.json", "study/screen.h5ad"
 GENERATED = "generated:"  # a synthetic dataset, written when it is needed: 'generated:' and a variant
@@ -200,8 +201,8 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
         problems.append(f"the software check does not use {sorted(given - used)}")
     visible = scenario["prompt"]
     for name in sorted(given | used):
-        if name.startswith("conversations/"):
-            problems += [] if (EVALS / name).is_file() else [f"{name}: no such conversation"]
+        if name.startswith(("conversations/", "mcp/")):
+            problems += [] if (EVALS / name).is_file() else [f"{name}: no such file"]
             continue
         if name.startswith(GENERATED):
             if name[len(GENERATED) :] not in demo_datasets().VARIANTS:
@@ -242,6 +243,8 @@ def check_reference(answer: dict, hidden: str) -> List[str]:
     reference = answer["reference"]
     if reference["command"] == "study":
         return _compare(answer, *_replayed(reference))
+    if reference["command"] == "mcp":
+        return _compare(answer, _called(reference))
     paths = f"{ROOT / 'src'}{';' if sys.platform == 'win32' else ':'}{hidden}"
     with tempfile.TemporaryDirectory() as temporary:
         if reference["command"] == "inspect":
@@ -268,6 +271,22 @@ def _replayed(reference: dict) -> List[dict]:
         if result.returncode:
             return [{"error": result.stdout.strip()[-500:]}]
         return [read_json(Path(temporary) / "conversation.study.json")]
+
+
+def _called(reference: dict) -> dict:
+    """The last result of written tool calls. They go to the operations behind the MCP tools, without a client."""
+    with tempfile.TemporaryDirectory() as temporary:
+        data = Path(temporary).resolve() / "study"
+        data.mkdir()
+        supply(reference["dataset"], data / Path(DATASET).name)
+        workspace = Workspace([data], data.parent / "records")
+        result: dict = {}
+        for call in read_json(EVALS / reference["calls"])["calls"]:
+            try:
+                result = getattr(workspace, call["tool"])(**call["arguments"])
+            except EXPECTED_ERRORS as error:
+                result = workspace.report(error)
+        return result
 
 
 def _compare(answer: dict, output: dict) -> List[str]:
@@ -485,7 +504,7 @@ def software_check(names: Iterable[str]) -> int:
             shown = next(
                 (
                     state[k]
-                    for k in ("current", "assessment.status", "status.configuration", "error.code")
+                    for k in ("status", "current", "assessment.status", "status.configuration", "error.code")
                     if k in state
                 ),
                 "INSPECTED",

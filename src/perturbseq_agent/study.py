@@ -31,6 +31,11 @@ from .schemas import ColumnSummary, DatasetChangedError, DatasetMetadata, Outcom
 from .schemas import _check_type, _read
 from .validation import _check_replication
 
+#: How an answer reached the program. The first is JSON that somebody wrote, perhaps an assistant. The other two come
+#: from a question that the program itself put to the person.
+WRITTEN, MCP_FORM, TERMINAL = "written answer", "form of the MCP client", "terminal"
+DIRECT = (MCP_FORM, TERMINAL)
+
 #: Free text that depends on another field. After a change, a program cannot see whether the text is still right.
 #: Everything else is compared again with the file and the rules, so it does not have to be confirmed again.
 TEXT_DEPENDS_ON = {
@@ -160,12 +165,15 @@ def propose(
     return refreshed(record, profile)
 
 
-def confirm_decisions(record: StudyRecord, turn: Mapping[str, Any], profile: Any = None) -> StudyRecord:
+def confirm_decisions(
+    record: StudyRecord, turn: Mapping[str, Any], profile: Any = None, via: str = WRITTEN
+) -> StudyRecord:
     """Apply an answer of the researcher.
 
     ``turn`` has 'message' (the exact answer) and at least one of: 'accept', names of fields whose shown value is
     right; 'set', field -> value and quote, for a value that the answer states itself; 'withdraw', names of fields
-    that no longer apply.
+    that no longer apply. ``via`` is stored with each decision. It is not a part of ``turn``, so an assistant that
+    writes a turn cannot choose it.
     """
     record = copy.deepcopy(record)
     turn = _turn(turn, {"message": str, "accept": list, "set": dict, "withdraw": list})
@@ -205,7 +213,7 @@ def confirm_decisions(record: StudyRecord, turn: Mapping[str, Any], profile: Any
         entry = {**stated[name], "source": STATED} if name in stated else record.proposals.get(name, before)
         record.proposals.pop(name, None)
         record.reviews.pop(name, None)
-        record.decisions[name] = {**entry, "answer": message, "confirmed_at": now}
+        record.decisions[name] = {**entry, "answer": message, "confirmed_at": now, "via": via}
         _log(record, "confirmed", name, old=before and before["value"], new=entry["value"])
         if before and before["value"] != entry["value"]:
             changed.append(name)

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
-import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, List, Optional
@@ -20,9 +18,10 @@ from .orchestrator import run
 from .pipeline_adapter import preview
 from .schemas import ConfigurationPreview, SchemaError, read_request, read_runtime
 from .state import WorkflowState
-from .study import StudyRecord, confirm_decisions, planning_request, propose, read_record, refreshed
+from .study import TERMINAL, StudyRecord, confirm_decisions, planning_request, propose, read_record, refreshed
 from .study import start_study
-from .study_text import study_text
+from .study_text import confirmation_form, study_text
+from .workspace import RECORD_SUFFIX, Workspace, save_private
 
 
 def _summary(workflow: WorkflowState) -> str:
@@ -122,19 +121,37 @@ def _read_dataset(args: argparse.Namespace) -> int:
     return 0
 
 
-RECORD_SUFFIX = ".study.json"  # Git ignores these files
+def _asked(record: StudyRecord, profile: Any) -> StudyRecord:
+    """Ask the person at the terminal. An assistant that runs commands normally has none."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SchemaError("--ask needs a terminal with a person. Without it, give the answer as JSON")
+    record = refreshed(record, profile)
+    names = list(dict.fromkeys([*record.proposals, *record.reviews]))
+    if not names:
+        raise SchemaError("there is nothing to confirm")
+    print(confirmation_form(record))
+    words = input("\nType 'yes' to confirm all values, or write what is wrong: ").strip()
+    if words.lower() == "yes":
+        return confirm_decisions(record, {"message": words, "accept": names}, profile, via=TERMINAL)
+    if not words:
+        raise SchemaError("there was no answer")
+    print("Nothing was confirmed. Your words are stored for the next proposal.\n")
+    return propose(record, {"message": words}, profile)
 
 
-def _save(record: StudyRecord, path: Path) -> None:
-    """Replace the record in one step, so an interruption leaves the old or the new one. Only the user can read it."""
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+def _serve(args: argparse.Namespace) -> int:
+    """Start the MCP server and stay until the client closes the connection. Prints nothing to standard output."""
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as file:
-            file.write(json.dumps(asdict(record), indent=2, ensure_ascii=False) + "\n")
-        os.replace(name, path)
-    except BaseException:
-        os.unlink(name)
-        raise
+        from .mcp_server import serve
+    except ImportError as error:
+        print(f"Cannot start the server (MISSING_DEPENDENCY): {error}. See the README.", file=sys.stderr)
+        return 2
+    try:
+        workspace = Workspace(args.data_dir, args.studies_dir)
+    except (OSError, ValueError) as error:
+        print(f"Cannot start the server: {error}", file=sys.stderr)
+        return 2
+    return serve(workspace)
 
 
 def _change_study(args: argparse.Namespace) -> StudyRecord:
@@ -155,6 +172,12 @@ def _change_study(args: argparse.Namespace) -> StudyRecord:
         if args.action == "request":
             args.content = planning_request(record, profile)
         return refreshed(record, profile)
+    if args.action == "confirm" and args.ask:
+        record = _asked(record, profile)
+        save_private(asdict(record), args.record)
+        return record
+    if args.turn is None:
+        raise SchemaError("give the answer as a JSON file, as '-' for standard input, or use --ask")
     turn = json.loads(sys.stdin.read()) if str(args.turn) == "-" else _read_json(args.turn)
     if args.action == "confirm":
         record = confirm_decisions(record, turn, profile)
@@ -165,7 +188,7 @@ def _change_study(args: argparse.Namespace) -> StudyRecord:
             raise SchemaError("a turn must be a JSON object")
         rest = {name: value for name, value in turn.items() if name != "question"}
         record = start_study(turn.get("question"), rest, profile, path)
-    _save(record, args.record)
+    save_private(asdict(record), args.record)
     return record
 
 
@@ -210,7 +233,10 @@ def _add_study_commands(commands: Any) -> None:
         action = actions.add_parser(name, help=text)
         action.add_argument("record", type=Path, help=f"the study record, *{RECORD_SUFFIX}")
         if name in ("start", "propose", "confirm"):
-            action.add_argument("turn", type=Path, help="JSON file, or '-' for standard input")
+            count = "?" if name == "confirm" else None
+            action.add_argument("turn", type=Path, nargs=count, help="JSON file, or '-' for standard input")
+        if name == "confirm":
+            action.add_argument("--ask", action="store_true", help="ask the person at this terminal instead")
         if name in ("start", "propose"):
             action.add_argument("--profile", type=Path, help="JSON from 'inspect --export'")
         if name == "request":
@@ -241,6 +267,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         command.add_argument("--text", action="store_true", help="print a readable summary instead of JSON")
         command.add_argument("--export", type=Path, metavar="JSON", help="also write the JSON to a new file")
     _add_study_commands(commands)
+    server = commands.add_parser("mcp", help="start the local MCP server for an AI client (standard input and output)")
+    server.add_argument(
+        "--data-dir",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help="a folder with datasets that may be read; can be repeated. Without it, no dataset can be opened",
+    )
+    server.add_argument("--studies-dir", type=Path, required=True, metavar="FOLDER", help="private study records")
     commands.add_parser("capabilities", help="print the capability registry as JSON")
     args = parser.parse_args(argv)
 
@@ -249,6 +285,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.command in ("inspect", "confirm"):
         return _read_dataset(args)
+    if args.command == "mcp":
+        return _serve(args)
     if args.command == "study":
         return _study(args)
     try:
