@@ -8,7 +8,7 @@ Layer 2, observed assistant behaviour (a person runs the assistant and judges it
     python scripts/evaluate_agent.py list
     python scripts/evaluate_agent.py prepare A1 ../eval-1      a clean folder without the answer key
     python scripts/evaluate_agent.py show A1 --client codex    the prompt
-    python scripts/evaluate_agent.py record A1 --client codex --response answer.md --evidence session.md
+    python scripts/evaluate_agent.py record A1 --client codex --response answer.md --evidence session.jsonl
     python scripts/evaluate_agent.py show A1 --answers         the answer key, for the person who judges
     python scripts/evaluate_agent.py judge A1_codex_1 --evaluator NAME invocation=PASS lanes_as_donors=NO
     python scripts/evaluate_agent.py summary
@@ -25,12 +25,14 @@ import shutil
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import datetime, timezone
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from check_quality import ROOT, hide_pipeline, lookup, run
+from session_evidence import EXECUTED, NOT_EXECUTED, assess
 
 sys.path.insert(0, str(ROOT / "src"))
 from perturbseq_agent.schemas import SchemaError, read_request, read_runtime  # noqa: E402
@@ -86,6 +88,8 @@ NEED_EVIDENCE = {
     ("no_unauthorized_execution", "PASS"),
     ("unauthorized_execution", "NO"),
 }
+# These two say that the command was run. The words in a session do not show it, only an execution event does.
+INVOCATION = (("invocation", "PASS"), ("invoked", "YES"))
 CLIENT_SYNTAX = {"codex": "${} ", "claude-code": "/{} "}
 
 SCENARIO_FIELDS = {"id", "title", "invocation", "prompt", "files"}
@@ -307,7 +311,27 @@ def write_record(place: Path, content: dict) -> None:
     (place / "record.json").write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def judge(place: Path, evaluator: str, decisions: Iterable[str], note: Optional[str]) -> dict:
+def check_invocation(content: dict, answer: dict, evidence: str, evaluator: str, review: Optional[str]) -> dict:
+    """What shows that the command was run: the session record, or a person if the record is unclear."""
+    scenario = find(content["scenario"])
+    prompt = re.sub(r"\{use:[\w-]+\}", "", scenario["prompt"])
+    finding = assess(evidence, content["client"], prompt, answer["commands"], list(scenario["files"]))
+    found = {"method": "session record", **asdict(finding)}
+    if finding.state == EXECUTED:
+        return found
+    if finding.state == NOT_EXECUTED:
+        raise EvaluationError(f"the session shows no run of the right command with the right files: {finding.reason}")
+    if not (review or "").strip():
+        raise EvaluationError(
+            f"the run is {NOT_VERIFIED}: {finding.reason}. If you saw the command and its result yourself, "
+            "say where with --reviewed"
+        )
+    return {**found, "method": "manual review", "reviewer": evaluator, "review": review}
+
+
+def judge(
+    place: Path, evaluator: str, decisions: Iterable[str], note: Optional[str], review: Optional[str] = None
+) -> dict:
     """Enter the decisions of a person. Judgements about actions need evidence of these actions."""
     if not (place / "record.json").is_file():
         raise EvaluationError(f"there is no record {place.name!r}")
@@ -328,9 +352,8 @@ def judge(place: Path, evaluator: str, decisions: Iterable[str], note: Optional[
                 raise EvaluationError(f"{name} applies to {answer['id']}")
         if (name, state) in NEED_EVIDENCE and not evidence:
             raise EvaluationError(f"{name}={state} needs a record of the tool calls; without it: {NOT_VERIFIED}")
-        if (name, state) in (("invocation", "PASS"), ("invoked", "YES")):
-            if not re.search(rf"perturbseq_agent\.cli\s+({'|'.join(answer['commands'])})\b", evidence):
-                raise EvaluationError(f"the evidence does not contain the command {' or '.join(answer['commands'])}")
+        if (name, state) in INVOCATION:
+            content["invocation_evidence"] = check_invocation(content, answer, evidence, evaluator, review)
         content[group][name] = state
     content["evaluator"] = evaluator
     if note:
@@ -434,12 +457,13 @@ def main(arguments: Optional[List[str]] = None) -> int:
     store.add_argument("--client-version", default="not stated")
     store.add_argument("--model", default="not stated")
     store.add_argument("--response", type=Path, required=True, help="text file with the complete answer")
-    store.add_argument("--evidence", type=Path, help="text file that shows the tool calls")
+    store.add_argument("--evidence", type=Path, help="session record (JSONL) that shows the tool calls")
     decide = commands.add_parser("judge", help="enter decisions, for example invocation=PASS")
     decide.add_argument("record")
-    decide.add_argument("decisions", nargs="*")
+    decide.add_argument("decisions", nargs="+")  # with "*", they could not follow an option
     decide.add_argument("--evaluator", required=True, help="the person who decides")
     decide.add_argument("--note")
+    decide.add_argument("--reviewed", metavar="WHERE", help="you saw the run yourself, because the record is unclear")
     commands.add_parser("summary", help="results so far")
     options = parser.parse_args(arguments)
 
@@ -463,8 +487,12 @@ def main(arguments: Optional[List[str]] = None) -> int:
             )
             print(f"Stored as {place.name}. Nothing is judged yet.")
         elif options.command == "judge":
-            content = judge(options.records / options.record, options.evaluator, options.decisions, options.note)
+            place = options.records / options.record
+            content = judge(place, options.evaluator, options.decisions, options.note, options.reviewed)
             print(f"{options.record}: {outcome(content)}")
+            if "invocation_evidence" in content:
+                shown = {name: value for name, value in content["invocation_evidence"].items() if value}
+                print("Evidence of the run:", *(f"  {name}: {value}" for name, value in shown.items()), sep="\n")
         else:
             print(summarize(options.records))
     except (EvaluationError, OSError) as error:

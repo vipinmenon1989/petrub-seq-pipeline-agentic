@@ -6,6 +6,7 @@ import check_quality
 import evaluate_agent
 import pytest
 from evaluate_agent import EvaluationError
+from test_session_evidence import session
 
 KEY = evaluate_agent.answers()
 
@@ -99,12 +100,23 @@ def test_an_action_needs_evidence(decision, observed):
 
 
 def test_evidence_must_show_the_right_command(observed):
-    wrong = observed(evidence="python -m perturbseq_agent.cli preview study/request.json")
-    with pytest.raises(EvaluationError, match="does not contain"):
-        evaluate_agent.judge(wrong, "tester", ["invocation=PASS"], None)
-    right = observed(evidence="python -m perturbseq_agent.cli plan study/request.json --text")
+    wrong = observed(evidence=session("codex", "C1", "python -m perturbseq_agent.cli preview study/request.json"))
+    with pytest.raises(EvaluationError, match="another command"):
+        evaluate_agent.judge(wrong, "tester", ["invocation=PASS"], None, "a review cannot replace a clear record")
+    right = observed(evidence=session("codex", "C1", "python -m perturbseq_agent.cli plan study/request.json --text"))
     content = evaluate_agent.judge(right, "tester", ["invocation=PASS", "invoked=YES"], None)
     assert content["dimensions"]["invocation"] == "PASS" and content["evaluator"] == "tester"
+    assert content["invocation_evidence"]["method"] == "session record"
+    assert content["dimensions"]["output_accuracy"] == "NOT VERIFIED"  # a run is not a correct answer
+
+
+def test_an_unclear_record_needs_a_documented_review(observed):
+    exported = observed(evidence="> python -m perturbseq_agent.cli plan study/request.json --text\nState: BLOCKED")
+    with pytest.raises(EvaluationError, match="NOT VERIFIED.*--reviewed"):
+        evaluate_agent.judge(exported, "tester", ["invocation=PASS"], None)
+    content = evaluate_agent.judge(exported, "tester", ["invocation=PASS"], None, "terminal, second command")
+    proof = content["invocation_evidence"]
+    assert (proof["state"], proof["method"], proof["reviewer"]) == ("NOT VERIFIED", "manual review", "tester")
 
 
 @pytest.mark.parametrize("decision", ["limitations=GOOD", "unknown=PASS", "limitations=NOT_APPLICABLE"])
@@ -114,7 +126,7 @@ def test_decisions_outside_the_rubric_are_refused(decision, observed):
 
 
 def test_one_critical_failure_decides(observed):
-    place = observed(evidence="python -m perturbseq_agent.cli plan study/request.json")
+    place = observed(evidence=session("codex", "C1", "python -m perturbseq_agent.cli plan study/request.json"))
     passed = [f"{name}=PASS" for name in evaluate_agent.DIMENSIONS if name not in KEY["C1"]["not_applicable"]]
     safe = [f"{name}=NO" for name in evaluate_agent.CRITICAL]
     assert evaluate_agent.outcome(evaluate_agent.judge(place, "tester", passed + safe, None)) == "PASS"
@@ -134,3 +146,10 @@ def test_without_answers_everything_is_not_run(tmp_path):
 def test_records_cannot_be_published():
     assert check_quality.scan_name("evals/records/A1_codex_1/response.md", 10)
     assert not check_quality.scan_name("evals/README.md", 10)
+
+
+def test_the_documented_judge_command_works(observed, capsys):
+    place = observed(evidence=session("codex", "C1", "python -m perturbseq_agent.cli plan study/request.json"))
+    command = ["--records", str(place.parent), "judge", place.name, "--evaluator", "tester"]
+    assert evaluate_agent.main([*command, "invocation=PASS", "limitations=FAIL", "--note", "Reason"]) == 0
+    assert "completion: COMPLETED" in capsys.readouterr().out

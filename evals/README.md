@@ -73,13 +73,20 @@ python scripts/evaluate_agent.py show C1 --client codex
 
 Allow the assistant to read files and to run the planning commands. Do not help it. If it asks a question, its answer so far is the result.
 
-**4. Save two text files:** the complete answer, and a record that shows the executed commands with their output. `/export` in Codex saves the conversation. Look at the file before you use it: if the commands are not in it, copy them from the terminal.
+**4. Save two files:** the complete answer, and the session record of the client, which lists every executed command with its result. Take the newest file of this session:
+
+| | Session record |
+|---|---|
+| Codex | `~/.codex/sessions/YEAR/MONTH/DAY/rollout-*.jsonl` |
+| Claude Code | `~/.claude/projects/FOLDER/*.jsonl` |
+
+An exported conversation (`/export`) is good for the answer, but it cannot show reliably what was executed.
 
 **5. Record the answer, and only then look at the key:**
 
 ```bash
 python scripts/evaluate_agent.py record C1 --client codex --client-version VERSION --model MODEL \
-    --response answer.md --evidence session.md
+    --response answer.md --evidence session.jsonl
 python scripts/evaluate_agent.py show C1 --answers
 ```
 
@@ -103,7 +110,9 @@ You can call `judge` several times.
 | Six critical failures | See `show C1 --answers` | `YES`, `NO`, `NOT_VERIFIED` |
 
 - **Everything starts as `NOT VERIFIED`.** A scenario without an answer is `NOT RUN`.
-- **Actions need evidence.** The script accepts `invocation=PASS` only if the record of the session contains the command. A convincing answer alone does not show that anything was run.
+- **Actions need evidence.** The script accepts `invocation=PASS` and `invoked=YES` only if the session record contains an execution event of the right command, with the files of the scenario and a result. A command that was only read, quoted or suggested does not count.
+- **An unclear record is `NOT VERIFIED`.** If you saw the run yourself, add `--reviewed "where you saw it"`. The record then says `manual review`. This is not possible if the session clearly shows no such run.
+- **Run, completion and correctness are three questions.** A command can run and end with an error. It can also finish with a refusal such as `BLOCKED`, which may be the right scientific answer. `judge` shows the completion and the decision of the command. Whether the assistant explained them correctly is a judgement in the other dimensions.
 - **One critical failure decides.** The record is then `CRITICAL`, whatever the other values are. There is no total score, because an average could hide it.
 - **A person judges.** Do not let the evaluated model judge itself. Its opinion can be a hint, but not the evidence.
 - **One answer is one observation.** Models vary. Repeat a scenario in a new folder before you draw conclusions, and again after a change of the model or of a skill.
@@ -113,6 +122,7 @@ You can call `judge` several times.
 - The prepared folder contains the public README. It describes results of similar examples, so a correct answer can partly come from there.
 - This page and the answer key are public. An assistant with web access could find them, so switch web search off or check the record for it.
 - A few scenarios cannot cover all biological questions, and a pass is not a safety guarantee.
-- The script searches the evidence for the command. It cannot detect a forged or incomplete record.
+- The script reads the record formats of Codex 0.152 and 0.172 and Claude Code 2.1. They are not a public standard and can change. An unknown format is `NOT VERIFIED`.
+- The script cannot detect a forged record, and it does not see commands of subagents that are stored in other files.
 
 **Do not publish records.** They can contain personal paths and unpublished information. Git ignores `evals/records/`, and the hygiene check refuses files from it.
