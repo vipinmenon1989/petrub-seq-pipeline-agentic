@@ -1,0 +1,49 @@
+{
+  "question": {
+    "objective": "Find genes that respond to loss of GENE_T in each cell type and recur across donors.",
+    "perturbation": "GENE_T",
+    "comparison_population": "All annotated cells that carry a GENE_T guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": true,
+    "experimental_unit": "donor_id",
+    "requested_analysis": "replicate_pseudobulk"
+  },
+  "dataset": {
+    "name": "screen B2",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 4,
+        "n_missing": 0,
+        "values": [
+          "GENE_T",
+          "GENE_X",
+          "GENE_Y",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "sample_batch": {
+        "role": "batch",
+        "n_unique": 4,
+        "n_missing": 0,
+        "n_units_with_both_groups": 4
+      },
+      "lane_id": {
+        "role": "lane",
+        "n_unique": 8,
+        "n_missing": 0,
+        "n_units_with_both_groups": 8
+      }
+    }
+  }
+}

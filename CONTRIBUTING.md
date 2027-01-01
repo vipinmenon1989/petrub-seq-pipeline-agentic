@@ -56,6 +56,8 @@ The hook uses `.venv/`, or else the active `python`. If your tests need another 
 
 If `hygiene` reports a file version in a commit, deleting the file in a later commit is not enough, because the history still contains it. Ask the maintainer before you push. A credential that was already pushed must be revoked.
 
+If you change a skill, `AGENTS.md` or a design rule, the answers of an AI assistant can change although all checks pass. Repeat the affected scenarios of the [evaluation guide](evals/README.md), or say in the pull request that this was not done.
+
 ## Scientific experiments
 
 An `experiment/` branch is not merged automatically. Record in it: the hypothesis, the base commit, the dataset with its version, the environment, important parameters and random seeds, and the results, also negative ones.

@@ -142,7 +142,7 @@ Explain why the one-donor, four-lane example cannot support donor-level inferenc
 | Loads the project instructions | Yes | Yes |
 | Conversation with a model | **Not tested** | **Not tested** |
 
-The first two rows were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested.
+The first two rows were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested. To test an assistant yourself, follow the [evaluation guide](evals/README.md).
 
 ### Troubleshooting
 
@@ -176,6 +176,7 @@ The first two rows were checked on Linux without a network connection, so no mod
 | 2B | Pipeline adapter and configuration preview | Implemented |
 | 2C | Portable instructions and skills for Codex and Claude Code | Implemented, not yet tested in conversations with a model |
 | 2D | Automated checks (CI) and a tested package (CD) | Implemented; the badge above shows the latest result on `main` |
+| 2E | Scenarios to evaluate AI assistants | Implemented; no assistant has been evaluated yet |
 | 3 | Inspection of real datasets | Planned |
 | 4 | Natural-language questions | Planned |
 | 5 | Model Context Protocol (MCP) server | Planned |
@@ -240,6 +241,7 @@ Use a virtual environment for the installation. With the pipeline clone and its 
 | `hygiene` | File sizes, private files, personal paths, common credential patterns, also in new commits |
 | `links` | Links between the Markdown files |
 | `tests-…`, `demo-…` | Tests, and the output of the examples, for each mode |
+| `evaluation` | The [evaluation scenarios](evals/README.md) are consistent, and the software returns the expected results. No AI model is used |
 | `package` | Builds the package, installs it in a new environment and plans an example with it |
 
 `NOT RUN` means that a tool is missing. It does not mean that the check passed. To run single checks, use for example `--only hygiene links`; to run only the tests, use `python -m pytest`.
