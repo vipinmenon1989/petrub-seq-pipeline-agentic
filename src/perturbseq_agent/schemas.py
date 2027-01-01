@@ -166,6 +166,71 @@ class AnalysisPlan:
     status: str = "PRELIMINARY: needs the researcher's approval; nothing has been executed"
 
 
+# --- Configuration preview ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RuntimeConfiguration:
+    """What a run needs besides the plan. Keys are dotted pipeline settings.
+
+    The groups keep different kinds of information apart, so that a scientific
+    setting cannot arrive unnoticed among file paths.
+    """
+
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    outputs: Dict[str, Any] = field(default_factory=dict)
+    resources: Dict[str, Any] = field(default_factory=dict)
+    analysis_settings: Dict[str, Any] = field(default_factory=dict)
+
+    def all_settings(self) -> Dict[str, Any]:
+        return {**self.inputs, **self.outputs, **self.resources, **self.analysis_settings}
+
+
+#: Pipeline sections that belong to each group; all others are analysis settings.
+RUNTIME_SECTIONS = {
+    "inputs": ("input", "metadata"),
+    "outputs": ("run", "output", "report"),
+    "resources": ("compute", "scaling", "storage"),
+}
+
+
+@dataclass
+class PipelineCheck:
+    """Answer of the pipeline's own configuration class."""
+
+    status: str  # 'PASSED', 'FAILED' or 'NOT_CHECKED'
+    message: str
+    #: The pipeline copy that was asked. Several can be installed.
+    source: Optional[str] = None
+    #: Every setting, including the defaults of the pipeline.
+    resolved: Optional[Dict[str, Any]] = None
+    #: Stages without a switch, which run in every analysis.
+    stages_always_run: Tuple[str, ...] = ()
+
+
+@dataclass
+class ConfigurationPreview:
+    #: Six separate statements; none of them implies the next one.
+    status: Dict[str, str]
+    #: From the planning step, if there is no plan.
+    questions: List[str] = field(default_factory=list)
+    restrictions: List[str] = field(default_factory=list)
+    #: Runtime information that is still needed.
+    missing: List[str] = field(default_factory=list)
+    conflicts: List[str] = field(default_factory=list)
+    #: Things the reader has to confirm.
+    notices: List[str] = field(default_factory=list)
+    #: Explicit settings only: who set each one, and the nested form for the pipeline.
+    origin: Dict[str, str] = field(default_factory=dict)
+    configuration: Optional[Dict[str, Any]] = None
+    #: Enabled module -> 'plan', 'runtime configuration' or 'pipeline default'.
+    modules: Dict[str, str] = field(default_factory=dict)
+    stages_always_run: Tuple[str, ...] = ()
+    pipeline_message: str = ""
+    pipeline_source: Optional[str] = None
+    limitations: Tuple[str, ...] = ()
+
+
 # --- Reading JSON -------------------------------------------------------------
 
 
@@ -218,3 +283,17 @@ def read_request(data: Any) -> Tuple[BiologicalQuestion, DatasetMetadata]:
         columns[name] = ColumnSummary(**column)
     dataset["columns"] = columns
     return BiologicalQuestion(**question), DatasetMetadata(**dataset)
+
+
+def read_runtime(data: Any) -> RuntimeConfiguration:
+    """Build the runtime configuration from parsed JSON."""
+    groups = _read(RuntimeConfiguration, data, "runtime", {f.name: dict for f in fields(RuntimeConfiguration)})
+    for group, settings in groups.items():
+        for key, value in settings.items():
+            if value is None and group != "analysis_settings":  # there, null switches a limit off
+                raise SchemaError(f"runtime.{group}: {key!r} is null; leave out what is not known")
+            section = key.split(".")[0]
+            expected = next((g for g, names in RUNTIME_SECTIONS.items() if section in names), "analysis_settings")
+            if group != expected:
+                raise SchemaError(f"runtime.{group}: {key!r} belongs in {expected!r}")
+    return RuntimeConfiguration(**groups)

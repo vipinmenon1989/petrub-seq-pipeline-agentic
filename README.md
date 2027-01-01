@@ -2,7 +2,7 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It does not run analyses. There is no language model, MCP server or automated execution yet.
+> **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It can also translate the plan into a pipeline configuration and let the pipeline check it. It does not run analyses. There is no language model, MCP server or automated execution yet.
 
 ## Purpose
 
@@ -40,6 +40,27 @@ Without `--text`, the result is printed as JSON. `python -m perturbseq_agent.cli
 | `03_one_donor.json` | 1 donor on 4 lanes | Refuses: lanes are not donors |
 | `04_organoid_pools.json` | 6 organoid pools from 1 donor | Pool-level plan with its limitations |
 
+### Preview the pipeline configuration
+
+`preview` translates a plan into the configuration of the scientific pipeline. It needs the pipeline clone ([setup](#local-setup-with-the-pipeline)) and its Python environment. What the plan does not contain, such as input files and the output folder, comes from a separate runtime file:
+
+```bash
+export PYTHONPATH="$PWD/src:$PWD/workspace/perturbseq-pipeline/src"
+python -m perturbseq_agent.cli preview examples/01_donor_replicates.json \
+    --runtime examples/runtime/demo.json --text
+```
+
+The result shows each setting and who set it, missing information, conflicts, and every module that would run, also those that the pipeline enables by default. With `--write-config config.yaml`, the checked configuration is written to a new file.
+
+| Command | Result |
+|---|---|
+| Example 1 or 4 with `runtime/demo.json` | Accepted by the pipeline; execution not authorized |
+| Example 2 or 3 with `runtime/demo.json` | No configuration, because there is no plan |
+| Example 1 without `--runtime` | Incomplete: input data and output folder are missing |
+| Example 1 with `runtime/conflict.json` | Conflict: the plan uses `donor_id`, the runtime file `lane_id` |
+
+**A preview is not a run.** An accepted configuration does not show that the input files exist, that the design is sufficient, or that an analysis will succeed. Without the pipeline, planning still works, and `preview` reports that nothing was validated.
+
 The examples are synthetic. The [architecture page](docs/architecture/architecture.md) explains the design and the request format. To run the tests, install `pytest` and call `python -m pytest`.
 
 ## Scientific principles
@@ -55,7 +76,8 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 | Phase | Content | State |
 |---|---|---|
 | 2A | Architecture and planning prototype | Implemented |
-| 2B | Interfaces to the scientific pipeline | Planned |
+| 2B | Pipeline adapter and configuration preview | Implemented |
+| 2C | Portable project instructions and skills for coding agents | Planned |
 | 3 | Inspection of real datasets | Planned |
 | 4 | Natural-language questions | Planned |
 | 5 | Model Context Protocol (MCP) server | Planned |
