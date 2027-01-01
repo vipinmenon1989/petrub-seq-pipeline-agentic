@@ -43,7 +43,9 @@ Do not start the scientific pipeline, submit jobs or process real datasets on th
 
 ## Changing the code
 
-- Run the tests with `python -m pytest`. They need `pytest`. Tests that need the pipeline clone are skipped without it.
+- Work on a branch for one reviewable objective (`feature/`, `science/`, `fix/`, `experiment/`, `infra/`, `release/`), never on `main`. Do not open a branch for every small change. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules.
+- Before a push, run `python scripts/check_quality.py`. Without the pipeline clone, add `--mode standalone`. Report `NOT RUN` and skipped tests as such. Never weaken, skip or bypass a failing check to publish a change.
+- Commit, push, open or merge a pull request only when the maintainer asks.
 - `validation.py` holds the design rules, `capabilities.py` the known analyses, `pipeline_adapter.py` the translation for the pipeline. Statistics belong in the pipeline repository, not here.
 - A changed scientific rule needs a test and the agreement of the maintainer.
 - Edit skills in `.agents/skills/`. The files in `.claude/skills/` only point there. If you change `name` or `description`, change both; a test compares them.

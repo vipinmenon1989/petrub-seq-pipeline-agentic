@@ -14,10 +14,26 @@ dependencies = []
 [project.scripts]
 perturbseq-agent = "perturbseq_agent.cli:main"
 
+# Tools for development. They are not part of the published package: pip install --group dev
+[dependency-groups]
+test = ["pytest>=8"]
+# What the configuration modules of the pipeline import. Lower limits from the pipeline; pandas 3 is not verified yet.
+pipeline-check = ["numpy>=1.24", "pandas>=2.0,<3", "PyYAML>=6.0"]
+lint = ["ruff==0.17.8"]
+package = ["build>=1.2", "twine>=6.1"]
+dev = [{ include-group = "test" }, { include-group = "lint" }, { include-group = "package" }]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 # The second path keeps an installed older copy of the pipeline from being tested.
-pythonpath = ["src", "workspace/perturbseq-pipeline/src"]
+pythonpath = ["src", "workspace/perturbseq-pipeline/src", "scripts"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E203"]  # the formatter decides about spaces before ':'

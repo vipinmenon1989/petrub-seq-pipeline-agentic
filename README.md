@@ -1,5 +1,7 @@
 # petrub-seq-pipeline-agentic
 
+[![CI](https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic/actions/workflows/ci.yml)
+
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
 > **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It can also translate the plan into a pipeline configuration and let the pipeline check it. It does not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. It contains no language model, MCP server or automated execution.
@@ -173,13 +175,14 @@ The first two rows were checked on Linux without a network connection, so no mod
 | 2A | Architecture and planning prototype | Implemented |
 | 2B | Pipeline adapter and configuration preview | Implemented |
 | 2C | Portable instructions and skills for Codex and Claude Code | Implemented, not yet tested in conversations with a model |
+| 2D | Automated checks (CI) and a tested package (CD) | Implemented; the badge above shows the latest result on `main` |
 | 3 | Inspection of real datasets | Planned |
 | 4 | Natural-language questions | Planned |
 | 5 | Model Context Protocol (MCP) server | Planned |
 | 6 | Agent reasoning, planning and tool selection | Planned |
 | 7 | Execution and monitoring with SLURM | Planned |
 | 8 | Persistent state, recovery and provenance | Planned |
-| 9 | Agent evaluation, CI/CD and deployment | Planned |
+| 9 | Agent evaluation and deployment | Planned |
 
 ## Local setup with the pipeline
 
@@ -212,6 +215,40 @@ python -c "import perturbseq_pipeline; print(perturbseq_pipeline.__file__)"
 ```
 
 The printed path must be inside `workspace/perturbseq-pipeline/src/`.
+
+## Development and quality checks
+
+One command runs all checks. CI runs the same script on GitHub for each pushed development branch, each pull request to `main`, and `main` itself.
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install --group dev
+python scripts/check_quality.py --mode standalone
+```
+
+Use a virtual environment for the installation. With the pipeline clone and its environment ([setup](#local-setup-with-the-pipeline)), leave out `--mode standalone`.
+
+| Mode | Expected result |
+|---|---|
+| `standalone` | Tests pass. Tests that need the pipeline are skipped, and no others |
+| `integration` | All tests pass. A skipped test is a failure, and so is another pipeline commit than the pinned one |
+| No `--mode` | Both |
+
+| Check | What it does |
+|---|---|
+| `syntax`, `lint` | Python syntax; rules and formatting with [Ruff](https://docs.astral.sh/ruff/) |
+| `hygiene` | File sizes, private files, personal paths, common credential patterns, also in new commits |
+| `links` | Links between the Markdown files |
+| `tests-…`, `demo-…` | Tests, and the output of the examples, for each mode |
+| `package` | Builds the package, installs it in a new environment and plans an example with it |
+
+`NOT RUN` means that a tool is missing. It does not mean that the check passed. To run single checks, use for example `--only hygiene links`; to run only the tests, use `python -m pytest`.
+
+**Package.** `python scripts/check_quality.py --only package --dist dist` writes a wheel and a source archive to `dist/`. In CI, they can be downloaded from the workflow run for 14 days. They contain the Python package with the command `perturbseq-agent`. **The skills, `AGENTS.md` and the examples are not in the wheel.** To use them, clone the repository. Nothing is published to PyPI.
+
+**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, run no real data, and do not test how a model uses the skills. A pattern search cannot prove that there are no secrets. CI uses Linux only.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes branches, pull requests and the optional check before each push.
 
 ## License
 
