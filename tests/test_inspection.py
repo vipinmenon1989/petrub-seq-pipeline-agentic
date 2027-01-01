@@ -12,7 +12,6 @@ import h5py
 import make_demo_dataset
 import numpy as np
 import pytest
-from check_quality import lookup
 
 from perturbseq_agent import __version__, cli
 from perturbseq_agent.confirmation import confirm, read_study
@@ -309,28 +308,3 @@ def test_the_mcp_contract_describes_the_real_output():
     assert set(tool["outputSchema"]["properties"]) == {f.name for f in fields(DatasetProfile)}
     assert set(tool["outputSchema"]["required"]) <= set(tool["outputSchema"]["properties"])
     assert dict(re.findall(r"^\| `([A-Z0-9_]+)` \| (.+?) \|$", text, re.MULTILINE)) == ERROR_CODES
-
-
-SCENARIOS = json.loads((ROOT / "evals" / "inspection.json").read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize("answer", SCENARIOS["expected"], ids=lambda answer: answer["id"])
-def test_the_software_gives_what_the_evaluation_expects(answer, tmp_path, capsys):
-    """This checks the command only. Whether an assistant uses it well is a separate evaluation by a person."""
-    path, (kind, _, variant) = tmp_path / "screen.h5ad", answer["reference"]["dataset"].partition(":")
-    if kind == "generated":
-        make_demo_dataset.write(path, variant)
-    cli.main([answer["reference"]["command"], str(path)])
-    output = json.loads(capsys.readouterr().out)
-    for place, value in answer["expected_output"].items():
-        assert lookup(output, place) == value, place
-    for place, text in answer["expected_text"].items():
-        assert text in str(lookup(output, place))
-
-
-def test_scenarios_and_answers_belong_together():
-    scenarios = {scenario["id"]: scenario for scenario in SCENARIOS["scenarios"]}
-    assert list(scenarios) == [answer["id"] for answer in SCENARIOS["expected"]]
-    for answer in SCENARIOS["expected"]:
-        given = scenarios[answer["id"]]["files"].get("study/screen.h5ad", "study/screen.h5ad")
-        assert given == answer["reference"]["dataset"] and answer["execution_permitted"] is False

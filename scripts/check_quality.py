@@ -348,7 +348,7 @@ def check_evaluation() -> Result:
     script = ROOT / "scripts" / "evaluate_agent.py"
     if not script.is_file():
         return Result([], "this commit has no evaluation scenarios")
-    result = run(sys.executable, script, "check")
+    result = run(tool("h5py"), script, "check")  # some scenarios have a synthetic dataset
     return Result([result.stdout.strip()] if result.returncode else [], "scenarios and software reference; no AI model")
 
 

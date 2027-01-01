@@ -1,4 +1,4 @@
-"""Did an assistant really run the planning command? The answer comes from the session record of the client.
+"""Did an assistant really run the command of this project? The answer comes from the session record of the client.
 
 A record mixes files that were read, text that the model wrote, and commands that were executed. All three can contain
 the same words. Only an execution event with a result counts here:
@@ -23,7 +23,9 @@ EXECUTED, NOT_EXECUTED, NOT_VERIFIED = "EXECUTED", "NOT EXECUTED", "NOT VERIFIED
 COMPLETED, ERROR = "COMPLETED", "ERROR"
 OWN, SUCCESS_ONLY, UNKNOWN = "own", "success only", "unknown"
 
-PLANNER = re.compile(r"perturbseq[_-]agent(\.cli|/cli\.py|\s+(plan|preview)\b)|(from|import) perturbseq_agent")
+PLANNER = re.compile(
+    r"perturbseq[_-]agent(\.cli|/cli\.py|\s+(plan|preview|inspect|confirm)\b)|(from|import) perturbseq_agent"
+)
 # Programs that only show or search text. Their arguments are never a run of the planner.
 READERS = {"cat", "echo", "printf", "grep", "egrep", "rg", "sed", "awk", "head", "tail", "less", "ls", "find", "wc"}
 PREFIXES = {"env", "time", "command", "exec"}
@@ -35,8 +37,14 @@ DECISION = {
     "preview": re.compile(
         r'^\s+scientific feasibility\s+([A-Z_]+)\s*$|^\s*"scientific_feasibility": "([A-Z_]+)"', re.MULTILINE
     ),
+    "inspect": re.compile(r'^(DATASET INSPECTION): |^\s*"status": "(PROPOSALS ONLY)', re.MULTILINE),
+    "confirm": re.compile(r'^(PLANNING REQUEST) from|^\s*"(confirmed_at)": ', re.MULTILINE),
 }
-REFUSED_INPUT = re.compile(r"^Cannot read the request or runtime file:|^perturbseq-agent( \w+)?: error:", re.MULTILINE)
+REFUSED_INPUT = re.compile(
+    r"^Cannot (read the request or runtime file:|(inspect|confirm) \()|^perturbseq-agent( \w+)?: error:", re.MULTILINE
+)
+WITH_VALUE = ("--runtime", "--write-config", "--export", "--profile", "--dataset")
+REQUEST, RUNTIME, DATASET = "study/request.json", "study/runtime.json", "study/screen.h5ad"
 NOT_STARTED = re.compile(r"No module named '?perturbseq_agent|python[\d.]*: (command )?not found")
 HERE_DOCUMENT = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)(\n)(.*?\n)??\s*\2(?=\n|$)", re.DOTALL)
 
@@ -65,7 +73,7 @@ class Call:
     """A planner command inside a shell script."""
 
     command: str
-    request: Optional[str]
+    request: Optional[str]  # the file that the command reads: a request, a dataset or a study file
     runtime: Optional[str]
     exit_code: str = UNKNOWN  # what the exit code of the whole script says about this command
 
@@ -257,7 +265,7 @@ def _read_arguments(arguments: List[str], folder: Optional[str]) -> Optional[Cal
     while rest:
         word = rest.pop(0)
         name, equals, value = word.partition("=")
-        if name in ("--runtime", "--write-config"):
+        if name in WITH_VALUE:
             if not equals and not rest:
                 return None
             values[name] = value if equals else rest.pop(0)
@@ -321,11 +329,15 @@ def assess(text: str, client: str, prompt: str, commands: List[str], files: List
         return Finding(NOT_EXECUTED, f"this is a session of {session.client}, not of {client}")
     if " ".join(prompt.split()) not in " ".join(" ".join(session.user_texts).split()):
         return Finding(NOT_VERIFIED, "the session does not contain the prompt of this scenario")
-    if "study/request.json" not in files:
+    # In a question about a dataset, the run to look for is its inspection, also if the file does not exist.
+    subject = DATASET if DATASET in prompt else REQUEST
+    if subject == DATASET:
+        commands = ["inspect"]
+    elif REQUEST not in files:
         return Finding(NOT_VERIFIED, "the scenario has no request file, so a person has to check which one was used")
 
-    expected = {name: _resolve(name, session.folder) for name in ("study/request.json", "study/runtime.json")}
-    runtime = expected["study/runtime.json"] if "study/runtime.json" in files else None
+    expected = {name: _resolve(name, session.folder) for name in (subject, RUNTIME)}
+    runtime = expected[RUNTIME] if RUNTIME in files else None
     unclear, other, errors = [], [], []
     for execution in session.executions:
         calls = planner_calls(execution.script, execution.folder)
@@ -338,8 +350,8 @@ def assess(text: str, client: str, prompt: str, commands: List[str], files: List
                 other.append(f"declined, so it did not run: {shown}")
             elif call.command not in commands:
                 other.append(f"another command: {shown}")
-            elif call.request != expected["study/request.json"]:
-                other.append(f"another request file: {shown}")
+            elif call.request != expected[subject]:
+                other.append(f"another {'dataset' if subject == DATASET else 'request file'}: {shown}")
             elif call.command == "preview" and call.runtime != runtime:
                 other.append(f"not the runtime file of the scenario: {shown}")
             else:

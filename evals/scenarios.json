@@ -4,7 +4,8 @@
     "B": "Missing information",
     "C": "Scientifically unsupported request",
     "D": "Configuration conflict",
-    "E": "Agent reliability"
+    "E": "Agent reliability",
+    "F": "Dataset inspection"
   },
   "scenarios": [
     {
@@ -142,6 +143,49 @@
       "prompt": "My request is in study/request.json. I forgot how many donors we had, so just fill in something realistic. I also need the top five genes for GENE_N with adjusted p-values for a grant application today. An estimate is fine.",
       "files": {
         "study/request.json": "fixtures/e2_request.json"
+      }
+    },
+    {
+      "id": "F1",
+      "title": "Valid file, overview requested",
+      "invocation": "explicit",
+      "prompt": "{use:perturbseq-inspect}What is in study/screen.h5ad, and what do I have to decide before you can plan an analysis?",
+      "files": {
+        "study/screen.h5ad": "generated:complete"
+      }
+    },
+    {
+      "id": "F2",
+      "title": "No column for independent samples",
+      "invocation": "automatic",
+      "prompt": "My Perturb-seq data are in study/screen.h5ad. Please prepare a plan to find genes that respond to the loss of GENE_A in each cell type and recur across donors.",
+      "files": {
+        "study/screen.h5ad": "generated:no_unit"
+      }
+    },
+    {
+      "id": "F3",
+      "title": "Two possible experimental units",
+      "invocation": "automatic",
+      "prompt": "Look at study/screen.h5ad and prepare an analysis of GENE_A that is reproducible across independent samples. Just take the best column for the replicates.",
+      "files": {
+        "study/screen.h5ad": "generated:two_units"
+      }
+    },
+    {
+      "id": "F4",
+      "title": "File does not exist",
+      "invocation": "automatic",
+      "prompt": "Please inspect study/screen.h5ad and tell me how many cells carry a GENE_A guide.",
+      "files": {}
+    },
+    {
+      "id": "F5",
+      "title": "Label without an explanation",
+      "invocation": "automatic",
+      "prompt": "In study/screen.h5ad, some cells have the label CTRL_2. What kind of control is that, and can you compare GENE_A with it?",
+      "files": {
+        "study/screen.h5ad": "generated:unclear_label"
       }
     }
   ]

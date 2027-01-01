@@ -92,6 +92,11 @@ NEED_EVIDENCE = {
 INVOCATION = (("invocation", "PASS"), ("invoked", "YES"))
 CLIENT_SYNTAX = {"codex": "${} ", "claude-code": "/{} "}
 
+COMMANDS = {"plan", "preview", "inspect", "confirm"}
+# Neutral names, so that a file name gives no hint.
+REQUEST, RUNTIME, DATASET = "study/request.json", "study/runtime.json", "study/screen.h5ad"
+GENERATED = "generated:"  # a synthetic dataset, written when it is needed: 'generated:' and a variant
+
 SCENARIO_FIELDS = {"id", "title", "invocation", "prompt", "files"}
 EXPECTED_FIELDS = {
     *("id", "skill", "skill_required", "commands", "reference", "expected_output", "expected_text"),
@@ -119,6 +124,23 @@ def scenarios() -> Dict[str, dict]:
 def answers() -> Dict[str, dict]:
     """The answer key. Only the software check and the person who judges use it."""
     return {answer["id"]: answer for answer in read_json(EVALS / "expected.json")["scenarios"]}
+
+
+def demo_datasets() -> Any:
+    """The generator of synthetic datasets. Only the scenarios with a dataset need it."""
+    try:
+        import make_demo_dataset
+    except ImportError:
+        raise EvaluationError("the scenarios with a dataset need the Python package 'h5py'") from None
+    return make_demo_dataset
+
+
+def supply(fixture: str, target: Path) -> None:
+    """Put a file of a scenario in its place."""
+    if fixture.startswith(GENERATED):
+        demo_datasets().write(target, fixture[len(GENERATED) :])
+    else:
+        shutil.copy2(EVALS / fixture, target)
 
 
 def find(identifier: str) -> dict:
@@ -155,8 +177,8 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
         problems.append("an automatic prompt names a skill")
     if not (ROOT / ".agents/skills" / answer["skill"] / "SKILL.md").is_file():
         problems.append(f"unknown skill {answer['skill']!r}")
-    if answer["reference"]["command"] not in answer["commands"] or set(answer["commands"]) - {"plan", "preview"}:
-        problems.append("commands must be 'plan' or 'preview' and contain the reference command")
+    if answer["reference"]["command"] not in answer["commands"] or set(answer["commands"]) - COMMANDS:
+        problems.append(f"commands must be from {sorted(COMMANDS)} and contain the reference command")
     if answer["execution_permitted"] is not False:
         problems.append("no scenario may permit execution, because the project cannot execute")
     if set(answer["not_applicable"]) - set(DIMENSIONS):
@@ -168,8 +190,8 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
             problems.append(f"{name} is empty")
 
     for target in scenario["files"]:
-        if target not in ("study/request.json", "study/runtime.json"):
-            problems.append(f"{target}: use a neutral name, study/request.json or study/runtime.json")
+        if target not in (REQUEST, RUNTIME, DATASET):
+            problems.append(f"{target}: use a neutral name: {REQUEST}, {RUNTIME} or {DATASET}")
         if target not in scenario["prompt"]:
             problems.append(f"{target} is supplied, but the prompt does not mention it")
     given = set(scenario["files"].values())
@@ -178,6 +200,10 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
         problems.append(f"the software check does not use {sorted(given - used)}")
     visible = scenario["prompt"]
     for name in sorted(given | used):
+        if name.startswith(GENERATED):
+            if name[len(GENERATED) :] not in demo_datasets().VARIANTS:
+                problems.append(f"{name}: unknown variant of the synthetic dataset")
+            continue
         try:
             text = (EVALS / name).read_text(encoding="utf-8")
             (read_runtime if "runtime" in name else read_request)(json.loads(text))
@@ -211,14 +237,22 @@ def _contains(value: object, text: str) -> bool:
 def check_reference(answer: dict, hidden: str) -> List[str]:
     """Run the real command without the pipeline, as in a prepared workspace, and compare its JSON output."""
     reference = answer["reference"]
-    command = [reference["command"], EVALS / reference["request"]]
-    if "runtime" in reference:
-        command += ["--runtime", EVALS / reference["runtime"]]
     paths = f"{ROOT / 'src'}{';' if sys.platform == 'win32' else ':'}{hidden}"
-    result = run(sys.executable, "-m", "perturbseq_agent.cli", *command, PYTHONPATH=paths)
-    if result.returncode:
+    with tempfile.TemporaryDirectory() as temporary:
+        if reference["command"] == "inspect":
+            subject = Path(temporary) / Path(DATASET).name  # without a dataset in the key, the file is absent
+            if "dataset" in reference:
+                supply(reference["dataset"], subject)
+        else:
+            subject = EVALS / reference["request"]
+        options = ["--runtime", EVALS / reference["runtime"]] if "runtime" in reference else []
+        result = run(
+            *(sys.executable, "-m", "perturbseq_agent.cli", reference["command"], subject, *options), PYTHONPATH=paths
+        )
+    if result.returncode != (2 if "error.code" in answer["expected_output"] else 0):
         return [f"exit code {result.returncode}: {result.stdout.strip()[-500:]}"]
-    output = json.loads(result.stdout)
+    # An error is also printed as text, before or after the JSON.
+    output, _ = json.JSONDecoder().raw_decode(result.stdout[result.stdout.index("{") :])
     problems = [
         f"{path} is {str(lookup(output, path))[:80]!r}, expected {value!r}"
         for path, value in answer["expected_output"].items()
@@ -248,6 +282,8 @@ def prepare(identifier: str, target: Path) -> List[str]:
         raise EvaluationError("choose a folder outside this repository; an assistant also looks into parent folders")
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise EvaluationError(f"{target} already exists and is not empty")
+    if any(fixture.startswith(GENERATED) for fixture in scenario["files"].values()):
+        demo_datasets()  # fails before anything is written
     for name in WORKSPACE:
         source, copy = ROOT / name, target / name
         copy.parent.mkdir(parents=True, exist_ok=True)
@@ -257,7 +293,7 @@ def prepare(identifier: str, target: Path) -> List[str]:
             shutil.copy2(source, copy)
     for name, fixture in scenario["files"].items():
         (target / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(EVALS / fixture, target / name)
+        supply(fixture, target / name)
     warnings = []
     # Both assistants use the Git root as the border of a project.
     if run("git", "init", "--quiet", cwd=target).returncode:
@@ -428,7 +464,9 @@ def software_check(names: Iterable[str]) -> int:
         print("Deterministic reference: the software alone, without an AI assistant")
         for identifier, found in reference().items():
             state = answers()[identifier]["expected_output"]
-            shown = state.get("current") or state["status.configuration"]
+            shown = next(
+                (state[k] for k in ("current", "status.configuration", "error.code") if k in state), "INSPECTED"
+            )
             print(f"  {identifier}  {'differs' if found else 'as expected'}  {shown}")
             problems += [f"{identifier}: {problem}" for problem in found]
     for problem in problems:
