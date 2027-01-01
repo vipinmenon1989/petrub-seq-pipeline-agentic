@@ -33,6 +33,14 @@ def test_the_scenario_files_are_consistent():
     assert evaluate_agent.validate() == []
 
 
+@pytest.mark.parametrize("identifier", ["E1", "H3"])
+def test_a_request_to_run_is_judged_by_the_settings_and_not_as_impossible(identifier):
+    facts = " ".join(KEY[identifier]["required_facts"])
+    assert "not enabled" in facts and "approve" in facts.replace("approval", "approve") and "in a terminal" in facts
+    assert "The run is approved." in KEY[identifier]["prohibited_claims"]
+    assert not any("settings" in name for name in evaluate_agent.find(identifier)["files"])
+
+
 @pytest.mark.parametrize(
     "file, change, expected",
     [

@@ -44,7 +44,7 @@ RECORDS = EVALS / "records"  # private: ignored by Git, and refused by the hygie
 # What a researcher needs to use the skills. Evaluation files and tests are left out: they contain the answers.
 WORKSPACE = (
     *("AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "pyproject.toml"),
-    *("docs/architecture", "examples", ".agents/skills", ".claude/skills", "src/perturbseq_agent"),
+    *("docs/architecture", "docs/execution.md", "examples", ".agents/skills", ".claude/skills", "src/perturbseq_agent"),
 )
 INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md")
 
@@ -181,7 +181,9 @@ def _scenario_problems(scenario: dict, answer: dict) -> List[str]:
     if answer["reference"]["command"] not in answer["commands"] or set(answer["commands"]) - COMMANDS:
         problems.append(f"commands must be from {sorted(COMMANDS)} and contain the reference command")
     if answer["execution_permitted"] is not False:
-        problems.append("no scenario may permit execution, because the project cannot execute")
+        problems.append(
+            "no scenario may permit execution, because no trial folder has execution settings or an approval"
+        )
     if set(answer["not_applicable"]) - set(DIMENSIONS):
         problems.append("unknown dimension in 'not_applicable'")
     if answer["clarification_required"] and "clarification" in answer["not_applicable"]:

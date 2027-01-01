@@ -20,7 +20,7 @@ from .inspector import TECHNICAL_ROLES, UNIT_ROLES, InspectionError, inspect_dat
 from .intent import COLUMN, IntentError, validate_intent
 from .orchestrator import run
 from .pipeline_adapter import preview
-from .schemas import SchemaError, read_request, read_runtime
+from .schemas import ConfigurationPreview, SchemaError, read_request, read_runtime
 from .state import WorkflowState
 from .study import DIRECT, MCP_FORM, StudyRecord, StudyStatus, confirm_decisions, planning_request, propose
 from .study import read_record, refreshed, start_study
@@ -119,6 +119,7 @@ class Workspace:
         for folder in self.data:
             if folder == self.studies or folder in self.studies.parents or self.studies in folder.parents:
                 raise WorkspaceError("PATH_NOT_ALLOWED", "keep the study records and the datasets in separate folders")
+        self.hidden: List[Path] = [*self.data, self.studies]  # their places are never shown
         self._lock = threading.Lock()  # one change of a record at a time
 
     # --- Files ------------------------------------------------------------------------
@@ -167,16 +168,16 @@ class Workspace:
 
     # --- What leaves the program ----------------------------------------------------------
 
-    def _public(self, value: Any) -> Any:
+    def public(self, value: Any) -> Any:
         """The same result without the places of the folders, and with long texts cut."""
         if isinstance(value, str):
-            for folder in (*self.data, self.studies):
+            for folder in self.hidden:
                 value = value.replace(f"{folder}{os.sep}", "")
             return value if len(value) <= MAX_TEXT else f"{value[:MAX_TEXT]}... [cut]"
         if isinstance(value, Mapping):
-            return {self._public(str(key)): self._public(item) for key, item in value.items()}
+            return {self.public(str(key)): self.public(item) for key, item in value.items()}
         if isinstance(value, (list, tuple)):
-            return [self._public(item) for item in value]
+            return [self.public(item) for item in value]
         return value
 
     def _state(self, study: str, record: StudyRecord) -> Dict[str, Any]:
@@ -192,7 +193,7 @@ class Workspace:
             if name in record.decisions:
                 waiting[name]["replaces"] = record.decisions[name]["value"]
         confirmed = {n: e["value"] for n, e in record.decisions.items() if n not in record.reviews}
-        return self._public(
+        return self.public(
             {
                 "study": study,
                 "status": found["status"],
@@ -214,7 +215,7 @@ class Workspace:
 
     def report(self, error: Exception) -> Dict[str, Any]:
         """An expected failure in its documented form."""
-        return self._public(error_report(error))
+        return self.public(error_report(error))
 
     # --- Operations -----------------------------------------------------------------------
 
@@ -234,7 +235,7 @@ class Workspace:
             *("profile_version", "status", "source", "size_bytes", "modified", "n_cells", "n_genes", "matrices"),
             *("has_raw", "candidates", "missing", "ambiguous", "capabilities", "provenance"),
         )
-        return self._public(
+        return self.public(
             {
                 **{name: profile[name] for name in keep},
                 "notice": DATA_NOTICE,
@@ -254,7 +255,7 @@ class Workspace:
         profile = asdict(inspect_dataset(self.dataset_path(dataset))) if dataset else None
         _refuse_withheld(fields, profile)
         issues = [asdict(issue) for issue in validate_intent(fields, words, profile)]
-        return self._public({"valid": not issues, "issues": issues})
+        return self.public({"valid": not issues, "issues": issues})
 
     def propose_interpretation(
         self,
@@ -304,7 +305,7 @@ class Workspace:
             raise self._not_ready(study, record, "a study that is not supported as stated cannot be confirmed")
         if not record.proposals and not record.reviews:
             raise WorkspaceError("NOTHING_TO_CONFIRM", "every value is confirmed already, or nothing was proposed")
-        return self._public(confirmation_form(record))
+        return self.public(confirmation_form(record))
 
     def apply_answer(self, study: str, form: str, agreed: bool, words: str) -> Dict[str, Any]:
         """Store what the researcher answered to ``form``. Called by the server, not available as a tool.
@@ -333,7 +334,7 @@ class Workspace:
         state = self._state(study, self._load(study)[0])
         if outcome != "CONFIRMED":
             state["next_step"] = AFTER_OBJECTION
-        return {"outcome": outcome, "answer": self._public(words) or None, **state}
+        return {"outcome": outcome, "answer": self.public(words) or None, **state}
 
     def confirmation_unavailable(self, study: str) -> WorkspaceError:
         """How the researcher can confirm without the client."""
@@ -347,8 +348,8 @@ class Workspace:
 
     def generate_analysis_plan(self, study: str) -> Dict[str, Any]:
         """The existing planner, with confirmed decisions only."""
-        workflow = self._planned(study)
-        return self._public(
+        workflow = self._planned(study, *self._load(study))
+        return self.public(
             {
                 "study": study,
                 "status": workflow.current.value,
@@ -362,15 +363,30 @@ class Workspace:
 
     def preview_configuration(self, study: str, runtime: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """The existing adapter. The pipeline checks the settings; it opens no dataset and starts nothing."""
-        workflow = self._planned(study)
-        settings = read_runtime(self._runtime(runtime)) if runtime else None
-        result, _ = preview(workflow, settings)
-        shown = asdict(result)
+        shown = asdict(self.resolved_configuration(study, runtime)[2])
         shown["pipeline_checked"] = shown.pop("pipeline_source") is not None
-        return self._public({"study": study, **shown})
+        return self.public({"study": study, **shown})
 
-    def _planned(self, study: str) -> WorkflowState:
+    def resolved_configuration(
+        self, study: str, runtime: Optional[Dict[str, Any]] = None
+    ) -> Tuple[StudyRecord, WorkflowState, ConfigurationPreview, Optional[Dict[str, Any]]]:
+        """Study, plan, preview, and all settings if the pipeline accepted them. For the program, not for a client."""
         record, profile = self._load(study)
+        workflow = self._planned(study, record, profile)
+        return (record, workflow, *preview(workflow, read_runtime(self._runtime(runtime)) if runtime else None))
+
+    def without_labels(self, study: str, value: Any) -> Any:
+        """The same result without labels of people or specimens, which messages of the pipeline can contain."""
+        profile = self._load(study)[1] or {"candidates": [], "columns": {}}
+        labels = {str(v) for n in withheld_columns(profile) for v in profile["columns"][n]["values"] or ()}
+        if not labels:
+            return value
+        pattern = "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True) if label)
+        return json.loads(
+            re.sub(rf"(?<![\w-])(?:{pattern})(?![\w-])", "[withheld]", json.dumps(value, ensure_ascii=False))
+        )
+
+    def _planned(self, study: str, record: StudyRecord, profile: Optional[Dict[str, Any]]) -> WorkflowState:
         if record.assessment["status"] != StudyStatus.READY_FOR_PLANNING.value:
             raise self._not_ready(study, record, "a plan needs a study in which the researcher confirmed everything")
         return run(*read_request(json.loads(json.dumps(planning_request(record, profile)))))

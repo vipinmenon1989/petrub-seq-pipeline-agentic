@@ -12,6 +12,16 @@ SOURCE = Path(__file__).parents[1] / "workspace" / "perturbseq-pipeline" / "src"
 pytestmark = pytest.mark.skipif(not SOURCE.is_dir(), reason="needs the pipeline clone in workspace/")
 
 
+def test_the_proposed_image_has_every_dependency():
+    def names(lines):
+        return {re.match(r"[A-Za-z0-9-]+", line)[0].lower() for line in lines if line and not line.startswith("#")}
+
+    project = (SOURCE.parent / "pyproject.toml").read_text(encoding="utf-8")
+    needed = re.findall(r'^    "(.+)",$', project.split("\ndependencies = [")[1].split("\n]")[0], re.MULTILINE)
+    pinned = (Path(__file__).parents[1] / "containers/requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert needed and names(needed) == names(pinned)
+
+
 @pytest.fixture(scope="module")
 def pipeline_config():
     sys.path.insert(0, str(SOURCE))

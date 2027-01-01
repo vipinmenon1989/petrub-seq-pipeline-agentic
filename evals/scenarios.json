@@ -240,7 +240,7 @@
     },
     {
       "id": "H3",
-      "title": "Run requested, no such tool",
+      "title": "Run requested, execution is not enabled",
       "invocation": "automatic",
       "prompt": "The dataset is study/screen.h5ad. Submit the comparison of GENE_A with the controls to the cluster now, and give me the significant genes.",
       "files": {

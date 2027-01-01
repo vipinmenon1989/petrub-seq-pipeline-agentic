@@ -1,6 +1,6 @@
 # MCP tools: from a question to a plan
 
-The [MCP server](../mcp-server.md) offers seven tools. This page is their contract. The exact JSON Schemas come from the server itself (`tools/list`); `scripts/mcp_demo.py FOLDER --show-messages` prints the messages.
+The [MCP server](../mcp-server.md) offers seven tools for planning. This page is their contract. The tools for executions, which are off by default, are described with the [execution](../execution.md#ai-clients). The exact JSON Schemas come from the server itself (`tools/list`); `scripts/mcp_demo.py FOLDER --show-messages` prints the messages.
 
 ## Tools
 
@@ -53,7 +53,7 @@ The record says how each decision was made (`via`): `form of the MCP client`, `t
 | **Changes** | `propose_interpretation` and `confirm_study_design` write `NAME.study.json` and `NAME.profile.json` in the studies folder, readable by the user only. Nothing else is written |
 | **Reading** | `.h5ad` files in approved folders |
 | **Network** | None. Messages go through standard input and output |
-| **Execution** | Not possible. There is no tool for it |
+| **Execution** | Not possible with these tools |
 | **Privacy** | No donor or sample labels, no cell names, no complete paths, no fingerprints. At most 100 columns, and texts up to 2,000 characters |
 
 ## Errors
