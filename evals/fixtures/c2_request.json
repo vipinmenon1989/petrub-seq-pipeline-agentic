@@ -1,0 +1,49 @@
+{
+  "question": {
+    "objective": "Find genes that respond to loss of GENE_W in each cell type and recur across donors.",
+    "perturbation": "GENE_W",
+    "comparison_population": "All annotated cells that carry a GENE_W guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": true,
+    "experimental_unit": "lane_id",
+    "requested_analysis": "replicate_pseudobulk"
+  },
+  "dataset": {
+    "name": "screen C2",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 4,
+        "n_missing": 0,
+        "values": [
+          "GENE_W",
+          "GENE_X",
+          "GENE_Y",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "donor_id": {
+        "role": "donor",
+        "n_unique": 1,
+        "n_missing": 0,
+        "n_units_with_both_groups": 1
+      },
+      "lane_id": {
+        "role": "lane",
+        "n_unique": 4,
+        "n_missing": 0,
+        "n_units_with_both_groups": 4
+      }
+    }
+  }
+}

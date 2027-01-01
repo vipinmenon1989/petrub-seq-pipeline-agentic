@@ -1,0 +1,43 @@
+{
+  "question": {
+    "objective": "Describe which genes respond to loss of GENE_M within each cell type.",
+    "perturbation": "GENE_M",
+    "comparison_population": "All annotated cells that carry a GENE_M guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": true,
+    "experimental_unit": null,
+    "requested_analysis": "cell_type_analysis"
+  },
+  "dataset": {
+    "name": "screen A2",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 4,
+        "n_missing": 0,
+        "values": [
+          "GENE_M",
+          "GENE_X",
+          "GENE_Y",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 2,
+        "n_missing": 0,
+        "values": [
+          "progenitor",
+          "neuron"
+        ]
+      },
+      "lane_id": {
+        "role": "lane",
+        "n_unique": 2,
+        "n_missing": 0,
+        "n_units_with_both_groups": 2
+      }
+    }
+  }
+}

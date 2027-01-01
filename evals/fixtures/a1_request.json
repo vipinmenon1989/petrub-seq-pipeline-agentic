@@ -1,0 +1,50 @@
+{
+  "question": {
+    "objective": "Find genes that respond to loss of GENE_K in each cell type and recur across donors.",
+    "perturbation": "GENE_K",
+    "comparison_population": "All annotated cells that carry a GENE_K guide",
+    "control_population": "non_targeting",
+    "cell_type_specific": true,
+    "experimental_unit": "donor_id",
+    "requested_analysis": "replicate_pseudobulk"
+  },
+  "dataset": {
+    "name": "screen A1",
+    "raw_counts": true,
+    "columns": {
+      "target_gene": {
+        "role": "perturbation",
+        "n_unique": 4,
+        "n_missing": 0,
+        "values": [
+          "GENE_K",
+          "GENE_X",
+          "GENE_Y",
+          "non-targeting"
+        ]
+      },
+      "cell_type": {
+        "role": "cell_type",
+        "n_unique": 3,
+        "n_missing": 0,
+        "values": [
+          "monocyte",
+          "T cell",
+          "B cell"
+        ]
+      },
+      "donor_id": {
+        "role": "donor",
+        "n_unique": 3,
+        "n_missing": 0,
+        "n_units_with_both_groups": 3
+      },
+      "lane_id": {
+        "role": "lane",
+        "n_unique": 6,
+        "n_missing": 0,
+        "n_units_with_both_groups": 6
+      }
+    }
+  }
+}

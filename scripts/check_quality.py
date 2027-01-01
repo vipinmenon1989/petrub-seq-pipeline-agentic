@@ -36,7 +36,7 @@ PIPELINE_SKIP = "needs the pipeline clone in workspace/"  # the only accepted re
 MAX_BYTES = 100_000
 ALLOWED_IGNORED_FILES: Tuple[str, ...] = ()  # small demonstration files, added on purpose with "git add -f"
 SENSITIVE_NAMES = re.compile(
-    r"(^|/)(CLAUDE\.local\.md|settings\.local\.json|\.env(\.(?!example$).*)?|\.netrc|credentials\.json"
+    r"^evals/records/|(^|/)(CLAUDE\.local\.md|settings\.local\.json|\.env(\.(?!example$).*)?|\.netrc|credentials\.json"
     r"|id_(rsa|ed25519)[^/]*|[^/]+\.(pem|key))$"
 )
 SENSITIVE_TEXT = {
@@ -343,6 +343,15 @@ def check_demonstrations(with_pipeline: bool) -> Result:
     return Result(problems, f"{len(DEMONSTRATIONS)} examples")
 
 
+def check_evaluation() -> Result:
+    """Scenario files and deterministic answers of the software. No AI assistant is involved."""
+    script = ROOT / "scripts" / "evaluate_agent.py"
+    if not script.is_file():
+        return Result([], "this commit has no evaluation scenarios")
+    result = run(sys.executable, script, "check")
+    return Result([result.stdout.strip()] if result.returncode else [], "scenarios and software reference; no AI model")
+
+
 def check_package(keep: Optional[Path] = None) -> Result:
     """Build, check the metadata, install the wheel into a new environment and use it there."""
     builder, checker = tool("build"), tool("twine")
@@ -387,6 +396,7 @@ CHECKS = {
     "lint": ("any", check_lint),
     "hygiene": ("any", check_hygiene),
     "links": ("any", check_links),
+    "evaluation": ("any", check_evaluation),
     "tests-standalone": ("standalone", check_tests_standalone),
     "demo-standalone": ("standalone", lambda: check_demonstrations(with_pipeline=False)),
     "tests-integration": ("integration", check_tests_integration),
