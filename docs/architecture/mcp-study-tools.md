@@ -1,34 +1,64 @@
-# Planned MCP tools: from a question to a plan
+# MCP tools: from a question to a plan
 
-**This is a contract, not a server.** It continues the page about [`inspect_dataset`](mcp-dataset-inspection.md). Each tool will call one existing Python function, which the command line already uses. None of the functions prints, asks, saves or starts anything.
+The [MCP server](../mcp-server.md) offers seven tools. This page is their contract. The exact JSON Schemas come from the server itself (`tools/list`); `scripts/mcp_demo.py FOLDER --show-messages` prints the messages.
 
 ## Tools
 
-| Planned tool | Function | Input | Output |
-|---|---|---|---|
-| `inspect_dataset` | `perturbseq_agent.inspector.inspect_dataset` | Path | `DatasetProfile` |
-| `validate_intent` | `perturbseq_agent.intent.validate_intent` | Fields, words of the researcher, profile | List of issues; empty if the fields can be shown |
-| `propose_interpretation` | `perturbseq_agent.study.propose`, or `perturbseq_agent.study.start_study` for a new study | Record, turn, profile | New record |
-| `identify_missing_information` | `perturbseq_agent.study.assess_study` | Record, profile | Status, questions with choices, restrictions, limitations, cell numbers |
-| `confirm_study_design` | `perturbseq_agent.study.confirm_decisions` | Record, turn with the exact answer, profile | New record |
-| `generate_analysis_plan` | `perturbseq_agent.study.planning_request`, then `perturbseq_agent.orchestrator.run` | Record, profile | Plan, questions or refusal |
-| `preview_configuration` | `perturbseq_agent.pipeline_adapter.preview` | Result of the plan, runtime settings | Preview with six separate statements |
+Each tool calls one method of `perturbseq_agent.workspace.Workspace` with the same name, and that method calls the functions that the command line also uses.
 
-The input schema of an interpretation is produced by `perturbseq_agent.intent.interpretation_schema`, or `study schema` on the command line. It is ordinary JSON Schema and belongs to no provider. Some providers accept only a part of JSON Schema for structured output, so an adapter may have to simplify it, above all the open names `columns.NAME`. The check in `validate_intent` stays the same.
+| Tool | Functions | Input | Result |
+|---|---|---|---|
+| `inspect_dataset` | `perturbseq_agent.inspector.inspect_dataset` | `path` | A [part of the profile](mcp-dataset-inspection.md) |
+| `validate_intent` | `perturbseq_agent.intent.validate_intent` | `fields`, `words`, `dataset` | `valid` and `issues` |
+| `propose_interpretation` | `perturbseq_agent.study.start_study`, `perturbseq_agent.study.propose` | `study`, then `question` for a new study or `message` for an existing one; `fields`, `questions`, `dataset` | State of the study |
+| `identify_missing_information` | `perturbseq_agent.study.refreshed` | `study` | State of the study |
+| `confirm_study_design` | `perturbseq_agent.study_text.confirmation_form`, `perturbseq_agent.study.confirm_decisions` | `study` only | `outcome`, `answer` and the state |
+| `generate_analysis_plan` | `perturbseq_agent.study.planning_request`, `perturbseq_agent.orchestrator.run` | `study` | Plan, questions or refusal |
+| `preview_configuration` | `perturbseq_agent.pipeline_adapter.preview` | `study`, `runtime` | Preview with six separate statements |
+
+**State of a study:** `status`, `next_step`, `confirmed`, `to_confirm`, `open_questions`, `restrictions`, `limitations`, `other_possible_analyses`, `observed`, `cells`, and always `execution: NOT_AUTHORIZED`.
+
+An interpretation has the form of `perturbseq_agent.intent.interpretation_schema`, or `study schema` on the command line.
+
+## Order
+
+The server keeps no session. The name of the study is the handle, and the record is a file, so a study can be continued after a restart. The possible steps follow from the state, which is calculated again in each call:
+
+| State | `confirm_study_design` | `generate_analysis_plan`, `preview_configuration` |
+|---|---|---|
+| `BLOCKED` | Refused | Refused |
+| `NEEDS_CLARIFICATION` | Possible for what was proposed | Refused |
+| `NEEDS_CONFIRMATION` | Possible | Refused |
+| `READY_FOR_PLANNING` | `NOTHING_TO_CONFIRM` | Possible |
+
+## Confirmation
+
+1. The model calls `confirm_study_design` with the name of the study.
+2. The server writes the form from the record and returns it to the client as a question (*elicitation*).
+3. The client shows it to the person and sends the answer.
+4. The server compares the form with the present record. Only if they agree, it stores the answer.
+
+| `outcome` | Answer of the person | Effect |
+|---|---|---|
+| `CONFIRMED` | Agreed, and wrote nothing | All values of the form are confirmed |
+| `CHANGE_REQUESTED` | Wrote something, with or without agreement | Nothing is confirmed. The words are stored and can be quoted |
+| `NOT_CONFIRMED` | Declined, closed the form or did not agree | Nothing changes |
+
+The record says how each decision was made (`via`): `form of the MCP client`, `terminal`, or `written answer` for an answer that came as JSON through the command line. The server treats a written answer as a proposal, because an assistant could have written it. The [guide](../mcp-server.md#you-confirm-not-the-model) says what the server can and cannot enforce.
 
 ## Effects
 
-| | Functions today | Task of the later server |
-|---|---|---|
-| **Changes** | None. A step returns a new record. Only the command line saves it, as a file `*.study.json` | Decide where records are kept, and who may read them |
-| **Reading** | `propose`, `confirm_study_design`, `identify_missing_information` and `generate_analysis_plan` read the confirmed columns of the inspected file | Accept only approved folders |
-| **Network** | None | Local transport first |
-| **Execution** | Not possible. No state after `READY_FOR_PLANNING` exists in a study, and none after `AWAITING_APPROVAL` in a plan | Keep it so until an approval exists |
-| **Privacy** | A record contains the words of the researcher, labels and the path of the file. It contains no cells | Treat records as confidential |
-
-**Confirmation.** The function can check that an answer was given after a proposal and which fields it covers. It cannot check that a person wrote it. A server should therefore let the client ask the person directly before it calls `confirm_study_design`, and not leave this to the model.
+| | |
+|---|---|
+| **Changes** | `propose_interpretation` and `confirm_study_design` write `NAME.study.json` and `NAME.profile.json` in the studies folder, readable by the user only. Nothing else is written |
+| **Reading** | `.h5ad` files in approved folders |
+| **Network** | None. Messages go through standard input and output |
+| **Execution** | Not possible. There is no tool for it |
+| **Privacy** | No donor or sample labels, no cell names, no complete paths, no fingerprints. At most 100 columns, and texts up to 2,000 characters |
 
 ## Errors
+
+A failed call has `isError: true` and this content:
 
 ```json
 {"error": {"code": "INTENT_REJECTED", "message": "...", "issues": [{"code": "QUOTE_NOT_FOUND", "field": "perturbation", "message": "..."}]}}
@@ -36,12 +66,19 @@ The input schema of an interpretation is produced by `perturbseq_agent.intent.in
 
 | Code | Meaning |
 |---|---|
+| `PATH_NOT_ALLOWED` | The path is not inside an approved folder, or is not a `.h5ad` file |
+| `STUDY_NOT_FOUND` | There is no study with this name |
+| `STUDY_EXISTS` | A question was given for a study that already has one |
+| `STUDY_NOT_READY` | The step is not possible in the present state. The error lists what is missing |
+| `NOTHING_TO_CONFIRM` | No proposal waits for the researcher |
+| `LABELS_WITHHELD` | The column can identify people or specimens, so its labels cannot be used here |
+| `CHANGED_MEANWHILE` | The study changed while the researcher was reading the form. Nothing was confirmed |
+| `CONFIRMATION_UNAVAILABLE` | The client cannot ask the researcher. The error has the command for a terminal |
 | `INTENT_REJECTED` | At least one issue from the table below. Nothing was stored |
-| `STUDY_NOT_READY` | A request was asked for before everything was confirmed |
-| `INVALID_INPUT` | The record, the profile or the turn does not have the documented structure |
+| `INVALID_INPUT` | The record, the settings or the turn does not have the documented structure |
 | `DATASET_CHANGED` | The file is not the one that was inspected |
 
-The errors of [`inspect_dataset`](mcp-dataset-inspection.md#errors) can also occur, because the file is read again.
+The errors of [`inspect_dataset`](mcp-dataset-inspection.md#errors) can also occur. Input that does not fit the schema is refused by the SDK before a function is called.
 
 | Issue | Meaning |
 |---|---|

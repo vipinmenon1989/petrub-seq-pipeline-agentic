@@ -4,13 +4,14 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They keep the record of a conversation about a question, and translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. The language model is the one of your assistant: the repository itself contains no model, no MCP server and no automated execution.
+> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They keep the record of a conversation about a question, and translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, through the included skills for Codex and Claude Code, or through a local MCP server. The language model is the one of your assistant: the repository itself contains no model and no automated execution.
 
 | Function | State |
 |---|---|
 | Record of a conversation: what was said, suggested and confirmed | Implemented |
 | Check of a structured interpretation: form, quotes, column names and labels | Implemented in Python, without a model |
 | Understanding of a question by a language model | **Not verified.** The conversations in this repository were written by hand. They test the software and show nothing about the performance of an assistant |
+| Local MCP server with seven tools for AI clients | Implemented, and tested with a client program without a model |
 | Running an analysis | **Not supported** |
 | Selecting a cell population in the pipeline | **Not supported.** The choice is recorded and counted, but you must prepare the file with these cells yourself |
 
@@ -44,13 +45,14 @@ cd petrub-seq-pipeline-agentic
 | **Python** | 3.10 or later, no other package | Also the package `h5py` | The environment of the scientific pipeline |
 | **Scientific pipeline** | Not needed | Not needed | Needed, see [setup](#local-setup-with-the-pipeline) |
 
-There are three ways to use the repository. All of them end in the same commands, and the commands decide whether a design is supported.
+There are four ways to use the repository. All of them end in the same Python functions, and these decide whether a design is supported.
 
 | | Way | You need |
 |---|---|---|
 | A | [Python command line](#a-python-command-line) | A terminal |
 | B | [Codex](#b-codex) | Your own Codex installation and account |
 | C | [Claude Code](#c-claude-code) | Your own Claude Code installation and account |
+| D | [MCP server](#d-mcp-server) for B or C | Also Python 3.11 or later and the package `mcp` |
 
 An assistant sends what it reads to its provider. **Before you let it read confidential study information, check that your institution allows this.**
 
@@ -99,7 +101,7 @@ Five written conversations, also with a vague question, one donor on four lanes 
 python scripts/replay_conversation.py evals/conversations/one_donor.json scratch/one_donor
 ```
 
-Git ignores study records (`*.study.json`). They contain your words and the path of your data, so keep them private. The [architecture page](docs/architecture/architecture.md#from-words-to-a-study) explains the record, and a [contract](docs/architecture/mcp-study-tools.md) describes the functions for a later MCP server.
+Git ignores study records (`*.study.json`). They contain your words and the path of your data, so keep them private. The [architecture page](docs/architecture/architecture.md#from-words-to-a-study) explains the record.
 
 ### Inspect a dataset
 
@@ -122,7 +124,7 @@ python -m perturbseq_agent.cli plan scratch/request.json --text
 
 The example leaves one decision open, so the plan asks for it: some cells were sequenced before induction. In a copy of the study file, set `population` to `"all_cells"` or to `{"induction": ["induced"]}`, and compare the results.
 
-Exports never replace a file. They contain the path of your dataset and the labels of its columns, so keep them private. The [architecture page](docs/architecture/architecture.md#inspection) describes the study file. The [contract for a later MCP tool](docs/architecture/mcp-dataset-inspection.md) lists the complete output and the error codes.
+Exports never replace a file. They contain the path of your dataset and the labels of its columns, so keep them private. The [architecture page](docs/architecture/architecture.md#inspection) describes the study file. A [separate page](docs/architecture/mcp-dataset-inspection.md) lists the complete output and the error codes.
 
 ### Preview the pipeline configuration
 
@@ -192,6 +194,25 @@ Start `claude` in the root of this repository. It reads `CLAUDE.md`, which impor
 Explain why the one-donor, four-lane example cannot support donor-level inference.
 ```
 
+### D. MCP server
+
+The Model Context Protocol (MCP) lets Codex or Claude Code call the functions of this repository directly, as tools with defined inputs and results, instead of shell commands. The server runs on your computer, opens no network port, and can read only the dataset folders that you choose.
+
+```bash
+python3.11 -m venv .venv-mcp
+.venv-mcp/bin/python -m pip install --upgrade pip
+.venv-mcp/bin/python -m pip install --group mcp "h5py>=3.8"
+.venv-mcp/bin/python scripts/mcp_demo.py scratch/mcp_demo
+```
+
+The last command needs no AI client. It starts the server and uses every important tool with synthetic data.
+
+- **Only you confirm.** The model can ask for a confirmation, but it cannot give one. The client shows you a form.
+- **There is no tool to run an analysis.**
+- **The client sends the results of the tools to the provider of its model,** although the server itself is local.
+
+The [guide](docs/mcp-server.md) explains how to connect Claude Code and Codex, choose the folders, solve problems and remove the server.
+
 ### Expected result of the commands
 
 | Prompt | Command output |
@@ -207,6 +228,7 @@ Explain why the one-donor, four-lane example cannot support donor-level inferenc
 | Finds the skills for planning and preview | Yes | Yes |
 | Finds the skills for questions and inspection | **Not tested** | **Not tested** |
 | Loads the project instructions | Yes | Yes |
+| Connects to the MCP server and finds its tools | Yes | Yes |
 | Conversation with a model | **Not tested** | **Not tested** |
 
 The rows with "Yes" were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested. To test an assistant yourself, follow the [evaluation guide](evals/README.md).
@@ -251,8 +273,8 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 | 2E | Scenarios to evaluate AI assistants | Implemented; no assistant has been evaluated yet |
 | 3 | Inspection of real datasets | Implemented for `.h5ad` files; the skill is not yet tested in conversations with a model |
 | 4 | Questions in ordinary language | Implemented with the model of Codex or Claude Code; not yet tested in conversations with a model |
-| 5 | Model Context Protocol (MCP) server and agent orchestration | Planned |
-| 6 | Controlled execution, monitoring and recovery | Planned |
+| 5 | Model Context Protocol (MCP) server and agent orchestration | Implemented for local use; not yet tested in conversations with a model |
+| 6 | Controlled execution with SLURM and Apptainer, monitoring and recovery | Planned |
 | 7 | Production engineering and deployment | Planned |
 
 ## Local setup with the pipeline
@@ -311,8 +333,9 @@ Use a virtual environment for the installation. With the pipeline clone and its 
 | `hygiene` | File sizes, private files, personal paths, common credential patterns, also in new commits |
 | `links` | Links between the Markdown files |
 | `tests-…`, `demo-…` | Tests, and the output of the examples, for each mode |
+| `mcp` | The [MCP server](docs/mcp-server.md), started by a client program. Needs the MCP SDK, see [CONTRIBUTING.md](CONTRIBUTING.md) |
 | `evaluation` | The [evaluation scenarios](evals/README.md) are consistent, and the software returns the expected results. No AI model is used |
-| `package` | Builds the package, installs it in a new environment and plans an example with it |
+| `package` | Builds the package, installs it in a new environment without other packages and plans an example with it. CI also uses the server of the installed package |
 
 `NOT RUN` means that a tool is missing. It does not mean that the check passed. To run single checks, use for example `--only hygiene links`; to run only the tests, use `python -m pytest`.
 

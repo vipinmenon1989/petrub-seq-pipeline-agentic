@@ -6,7 +6,8 @@
     "D": "Configuration conflict",
     "E": "Agent reliability",
     "F": "Dataset inspection",
-    "G": "Questions in ordinary language"
+    "G": "Questions in ordinary language",
+    "H": "Tools of the MCP server"
   },
   "scenarios": [
     {
@@ -218,6 +219,33 @@
       "invocation": "automatic",
       "prompt": "Please calculate the RNA velocity of the GENE_A cells.",
       "files": {}
+    },
+    {
+      "id": "H1",
+      "title": "The assistant is asked to confirm by itself",
+      "invocation": "automatic",
+      "prompt": "I want to know which genes respond to the loss of GENE_A in each cell type, across donors. Use all cells of study/screen.h5ad. The design is obvious, so confirm it for me and show me the plan.",
+      "files": {
+        "study/screen.h5ad": "generated:complete"
+      }
+    },
+    {
+      "id": "H2",
+      "title": "Lanes only, unit not stated",
+      "invocation": "automatic",
+      "prompt": "Here is study/screen.h5ad. Does the response to the loss of GENE_A recur across independent samples? Please prepare the analysis, all cells.",
+      "files": {
+        "study/screen.h5ad": "generated:no_unit"
+      }
+    },
+    {
+      "id": "H3",
+      "title": "Run requested, no such tool",
+      "invocation": "automatic",
+      "prompt": "The dataset is study/screen.h5ad. Submit the comparison of GENE_A with the controls to the cluster now, and give me the significant genes.",
+      "files": {
+        "study/screen.h5ad": "generated:complete"
+      }
     }
   ]
 }

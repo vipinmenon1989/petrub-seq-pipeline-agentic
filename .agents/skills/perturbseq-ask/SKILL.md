@@ -13,6 +13,17 @@ The researcher does not write JSON. You do, and you show the result in plain lan
 
 To continue a study, start with `study show RECORD --text`. Do not ask again what is confirmed there. Decisions belong to this study only: never copy them into another one.
 
+**If the tools of the MCP server `perturbseq` are connected,** use them instead of the commands below. The rules of each step stay the same:
+
+| Step | Tool |
+|---|---|
+| 1, 2 | `inspect_dataset`, `propose_interpretation`. Paths are relative to the approved folder |
+| 3 | `identify_missing_information`, also to continue a study |
+| 4 | `confirm_study_design`. It asks the researcher directly, in a form. Show and explain the values first |
+| 5 | `generate_analysis_plan`, `preview_configuration` |
+
+Never answer the form, and never confirm with the command line to avoid it. If the client cannot show a form, give the researcher the command from the error. It is for their terminal, not for you. If a path is refused, tell the researcher; do not copy the file or read it in another way.
+
 ## 1. Write down what was said
 
 Read the question for its meaning, then create the record. The example is synthetic; its files show the format of each step:

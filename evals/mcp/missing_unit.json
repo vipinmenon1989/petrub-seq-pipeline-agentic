@@ -1,0 +1,69 @@
+{
+  "title": "The dataset has lanes, and nobody said what an independent sample is",
+  "note": "Written by hand. No language model chose these calls.",
+  "calls": [
+    {
+      "tool": "inspect_dataset",
+      "arguments": {
+        "path": "screen.h5ad"
+      }
+    },
+    {
+      "tool": "propose_interpretation",
+      "arguments": {
+        "study": "trial",
+        "question": "Here is study/screen.h5ad. Does the response to the loss of GENE_A recur across independent samples? Please prepare the analysis, all cells.",
+        "fields": {
+          "objective": {
+            "value": "Find out whether the response to the loss of GENE_A recurs across independent samples.",
+            "source": "suggested",
+            "reason": "the question in one sentence"
+          },
+          "perturbation": {
+            "value": "GENE_A",
+            "source": "stated",
+            "quote": "loss of GENE_A"
+          },
+          "comparison_population": {
+            "value": "all cells",
+            "source": "stated",
+            "quote": "all cells"
+          },
+          "requested_analysis": {
+            "value": "replicate_pseudobulk",
+            "source": "suggested",
+            "reason": "it tests recurrence across independent samples"
+          },
+          "columns.target_gene": {
+            "value": "perturbation",
+            "source": "suggested",
+            "reason": "its values are gene names and 'non-targeting'"
+          },
+          "control_population": {
+            "value": "non_targeting",
+            "source": "suggested",
+            "reason": "the file has 200 cells labelled 'non-targeting'"
+          },
+          "control_labels": {
+            "value": [
+              "non-targeting"
+            ],
+            "source": "suggested",
+            "reason": "the only label that looks like a control"
+          },
+          "raw_counts": {
+            "value": "layers/counts",
+            "source": "suggested",
+            "reason": "the sample holds whole numbers, in contrast to X"
+          },
+          "population": {
+            "value": "all_cells",
+            "source": "suggested",
+            "reason": "the question says all cells"
+          }
+        },
+        "dataset": "screen.h5ad"
+      }
+    }
+  ]
+}

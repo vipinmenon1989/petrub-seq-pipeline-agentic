@@ -19,6 +19,7 @@ from perturbseq_agent.schemas import DatasetChangedError, SchemaError, read_requ
 from perturbseq_agent.state import State
 from perturbseq_agent.study import StudyNotReady, StudyStatus, confirm_decisions, planning_request, propose
 from perturbseq_agent.study import read_record, refreshed, start_study
+from perturbseq_agent.workspace import ERROR_CODES as WORKSPACE_CODES
 
 ROOT = Path(__file__).parents[1]
 CONVERSATIONS = {
@@ -397,7 +398,9 @@ def test_the_mcp_contract_names_existing_functions_and_codes():
     page = (ROOT / "docs/architecture/mcp-study-tools.md").read_text(encoding="utf-8")
     for module, name in re.findall(r"`perturbseq_agent\.(\w+)\.(\w+)`", page):
         assert hasattr(__import__(f"perturbseq_agent.{module}", fromlist=[name]), name), name
-    assert set(re.findall(r"^\| `([A-Z_]+)` \|", page, re.MULTILINE)) == {
+    errors = page.split("\n## Errors\n")[1]
+    assert set(re.findall(r"^\| `([A-Z_]+)` \|", errors, re.MULTILINE)) == {
         *ISSUE_CODES,
-        *("INTENT_REJECTED", "STUDY_NOT_READY", "INVALID_INPUT", "DATASET_CHANGED"),
+        *WORKSPACE_CODES,
+        *("INTENT_REJECTED", "INVALID_INPUT", "DATASET_CHANGED"),
     }

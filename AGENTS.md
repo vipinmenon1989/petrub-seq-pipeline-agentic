@@ -25,7 +25,9 @@ python -m perturbseq_agent.cli plan examples/01_donor_replicates.json --text
 
 Without the pipeline, `preview` still works, but reports `pipeline validation NOT_CHECKED`. Say so. Do not install anything to change this unless the user asks.
 
-Not available: running analyses, submitting cluster jobs, retrieving results, an MCP server. Do not imitate these functions with your own scripts and present the result as output of this project.
+If tools of the server `perturbseq` are connected ([guide](docs/mcp-server.md)), use them instead of the commands. They call the same functions. Do not install or configure the server unless the user asks.
+
+Not available: running analyses, submitting cluster jobs, retrieving results. Do not imitate these functions with your own scripts and present the result as output of this project.
 
 ## Scientific rules
 
@@ -35,7 +37,7 @@ Not available: running analyses, submitting cluster jobs, retrieving results, an
 4. Name inference that the design does not support. Too few units is not evidence of no effect.
 5. An accepted configuration is not scientific feasibility and not permission to run.
 6. Do not add analyses that were not requested. Name them as options, with the question that each one answers.
-7. You and the inspector propose roles, controls, units and the meaning of a question. Only the researcher confirms them, in an answer that you quote exactly. Decisions of one study never apply to another. Never copy a proposal into `confirmed` on your own, and never explain an unclear label from its name.
+7. You and the inspector propose roles, controls, units and the meaning of a question. Only the researcher confirms them, in an answer that you quote exactly. Decisions of one study never apply to another. Never copy a proposal into `confirmed` on your own, and never explain an unclear label from its name. Never answer a confirmation for them: not in the form of the MCP server, not with `study confirm --ask`, not by editing a record.
 8. The pipeline provides statistical evidence. The researcher interprets the biology.
 
 These rules are guidance for you. The enforcement is in the Python code, mainly `validation.py` and `pipeline_adapter.py`. Do not weaken it.
@@ -49,8 +51,9 @@ Do not start the scientific pipeline, submit jobs or process real datasets on th
 - Work on a branch for one reviewable objective (`feature/`, `science/`, `fix/`, `experiment/`, `infra/`, `release/`), never on `main`. Do not open a branch for every small change. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules.
 - Before a push, run `python scripts/check_quality.py`. Without the pipeline clone, add `--mode standalone`. Report `NOT RUN` and skipped tests as such. Never weaken, skip or bypass a failing check to publish a change.
 - Commit, push, open or merge a pull request only when the maintainer asks.
-- A new capability is one Python function with explicit inputs, a structured result and coded errors. It does not print or ask in the terminal. The command line, the skills and a later MCP server use this function; none of them has its own version. Tests, packaging, documentation and, if an assistant should use it, a skill belong on the same branch.
-- `inspector.py` reads files, `confirmation.py` applies the researcher's choices, `intent.py` checks an interpretation, `study.py` keeps the record of a conversation, `validation.py` holds the design rules, `capabilities.py` the known analyses, `pipeline_adapter.py` the translation for the pipeline. Statistics belong in the pipeline repository, not here.
+- A new capability is one Python function with explicit inputs, a structured result and coded errors. It does not print or ask in the terminal. The command line, the skills and the MCP server use this function; none of them has its own version. Tests, packaging, documentation and, if an assistant should use it, a skill belong on the same branch.
+- `inspector.py` reads files, `confirmation.py` applies the researcher's choices, `intent.py` checks an interpretation, `study.py` keeps the record of a conversation, `validation.py` holds the design rules, `capabilities.py` the known analyses, `pipeline_adapter.py` the translation for the pipeline. `workspace.py` decides which files the MCP server may use and what it returns, and `mcp_server.py` only registers the tools. Statistics belong in the pipeline repository, not here.
+- Later execution targets a SLURM cluster, with Apptainer as the preferred container runtime ([requirements](docs/architecture/architecture.md#requirements-for-later-execution)). Do not make a design depend on Docker.
 - A changed scientific rule needs a test and the agreement of the maintainer.
 - Edit skills in `.agents/skills/`. The files in `.claude/skills/` only point there. If you change `name` or `description`, change both; a test compares them.
 - Do not commit data, results, credentials or personal paths.

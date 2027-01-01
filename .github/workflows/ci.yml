@@ -71,9 +71,9 @@ jobs:
       - name: Install test tools and what the pipeline configuration imports
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --group test --group pipeline-check
-      - name: Run all tests and examples with the pipeline
-        run: python scripts/check_quality.py --only tests-integration demo-integration
+          python -m pip install --group test --group pipeline-check --group mcp
+      - name: Run all tests and examples with the pipeline, and the MCP server with a client (no AI model)
+        run: python scripts/check_quality.py --only tests-integration demo-integration mcp
 
   quality:
     name: Code quality
@@ -144,6 +144,11 @@ jobs:
           python -m pip install --group package
       - name: Build, check, install and try the package
         run: python scripts/check_quality.py --only package --dist dist
+      - name: Install the package with MCP support and use its server
+        run: |
+          python -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/bin/python" -m pip install "$(ls dist/*.whl)[mcp]"
+          "$RUNNER_TEMP/mcp/bin/python" scripts/mcp_demo.py "$RUNNER_TEMP/demo" --server "$RUNNER_TEMP/mcp/bin/perturbseq-agent" mcp
       - name: Keep the package for download
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

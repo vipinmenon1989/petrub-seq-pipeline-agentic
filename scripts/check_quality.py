@@ -31,6 +31,7 @@ HOME = Path(__file__).resolve().parents[1]  # the repository of this script, wit
 ROOT = HOME  # what is checked: HOME, or a temporary copy of a commit
 PIPELINE = HOME / "workspace" / "perturbseq-pipeline"
 PIPELINE_COMMIT = "f276c2ad6b6132391b72dc208b053c4e28820a7f"  # also in ci.yml and README.md; a test compares them
+MCP_TESTS = "tests/test_mcp_server.py"  # the check 'mcp' runs them, with a Python that has the MCP SDK
 PIPELINE_SKIP = "needs the pipeline clone in workspace/"  # the only accepted reason for a skipped test
 
 MAX_BYTES = 100_000
@@ -50,6 +51,9 @@ SENSITIVE_TEXT = {
         r"(?i)\b\w*(?:password|passwd|secret|token|api_?key)\w*[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']"
     ),
 }
+
+
+PYTHONS = ("bin/python", "Scripts/python.exe")
 
 
 class NotRun(Exception):
@@ -100,10 +104,10 @@ def copy_project(target: Path) -> Path:
 
 
 def tool(module: str) -> str:
-    """A Python that has the tool: the current one, or the optional tool environment .venv."""
+    """A Python that has the tool: the current one, or one of the optional environments .venv and .venv-mcp."""
     if find_spec(module):
         return sys.executable
-    for python in (HOME / ".venv/bin/python", HOME / ".venv/Scripts/python.exe"):
+    for python in (HOME / name / place for name in (".venv", ".venv-mcp") for place in PYTHONS):
         if python.exists() and run(python, "-c", f"import {module}").returncode == 0:
             return str(python)
     raise NotRun(f"'{module}' is not installed here (see CONTRIBUTING.md)")
@@ -239,11 +243,14 @@ def judge_tests(report: str, pipeline_expected: bool) -> Result:
 
 
 def run_tests(folder: Path, pipeline_expected: bool, **extra_env: str) -> Result:
+    """All tests except those of the MCP server, which have their own check."""
     python = tool("pytest")
     with tempfile.TemporaryDirectory() as temporary:
         report = Path(temporary) / "report.xml"
         result = run(
-            python, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report}", cwd=folder, **extra_env
+            *(python, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report}", f"--ignore={MCP_TESTS}"),
+            cwd=folder,
+            **extra_env,
         )
         if result.returncode:
             return Result([result.stdout.strip()[-6000:]])
@@ -285,6 +292,17 @@ def pipeline_problems() -> List[str]:
 def check_tests_integration() -> Result:
     problems = pipeline_problems()
     return Result(problems) if problems else run_tests(ROOT, pipeline_expected=True)
+
+
+def check_mcp() -> Result:
+    """Start the MCP server as a client does, and use it over standard input and output. No AI model is involved."""
+    if not (ROOT / MCP_TESTS).is_file():
+        return Result([], "this commit has no MCP server")
+    result = run(tool("mcp"), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rs", MCP_TESTS)
+    summary = (result.stdout.strip().splitlines() or [""])[-1]
+    if result.returncode or "passed" not in summary or "skipped" in summary:
+        return Result([result.stdout.strip()[-6000:]])
+    return Result([], f"{summary}; real client and server processes, no AI model")
 
 
 # (command, files below examples/, expected values, fields that must not be empty)
@@ -386,6 +404,12 @@ def check_package(keep: Optional[Path] = None) -> Result:
         look = run(scripts / "perturbseq-agent", "inspect", request, cwd=outside)
         if look.returncode != 2 or "MISSING_DEPENDENCY" not in look.stdout:
             return Result([f"inspection without h5py gives no clear message: {look.stdout.strip()[-2000:]}"])
+        if (source / MCP_TESTS).is_file():
+            server = run(scripts / "perturbseq-agent", "mcp", "--studies-dir", outside / "studies", cwd=outside)
+            if server.returncode != 2 or "MISSING_DEPENDENCY" not in server.stdout:
+                return Result(
+                    [f"the server without the MCP SDK gives no clear message: {server.stdout.strip()[-2000:]}"]
+                )
         if keep:
             keep.mkdir(parents=True, exist_ok=True)
             for file in files:
@@ -405,6 +429,7 @@ CHECKS = {
     "demo-standalone": ("standalone", lambda: check_demonstrations(with_pipeline=False)),
     "tests-integration": ("integration", check_tests_integration),
     "demo-integration": ("integration", lambda: check_demonstrations(with_pipeline=True)),
+    "mcp": ("any", check_mcp),
     "package": ("any", check_package),
 }
 
