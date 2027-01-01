@@ -10,9 +10,9 @@ This page describes the planning prototype. It reads a structured request, check
 | Deterministic validation and planning | Agent reasoning and tool selection |
 | Configuration preview, checked by the pipeline | Check of the input files |
 | Workflow states up to `AWAITING_APPROVAL` | Approval, execution on SLURM, monitoring, recovery |
-| Command line | MCP server |
+| Command line; skills for Codex and Claude Code | MCP server |
 
-The prototype contains no language model, and its behaviour does not depend on one.
+The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the decisions of the code do not depend on a model.
 
 ## 1. Overall architecture
 
@@ -210,11 +210,60 @@ Keys are the setting names of the pipeline, for example `input.h5ad`. See [`exam
 
 Unknown values are left out. In `analysis_settings`, `null` is allowed, because the pipeline uses it to switch off a limit.
 
-## 6. Current limits
+## 6. Use through an AI assistant
+
+```mermaid
+flowchart TD
+    R[Researcher] --> A[Codex or Claude Code]
+    A --> K[Agent Skill]
+    K --> C[Existing command line]
+    subgraph Code[Deterministic Python code]
+        C --> V[Biological validation]
+        V --> AD[Pipeline adapter]
+        AD --> P[Configuration preview]
+    end
+    P --> A
+    A --> R
+```
+
+| | AI assistant with a skill | Python code |
+|---|---|---|
+| **Role** | Find the right command, ask for missing facts, explain the output | Check the design, build the plan, detect conflicts, ask the pipeline |
+| **Same answer every time** | No | Yes |
+| **Typical error** | Misunderstands, omits or invents something | A defect that a test can find |
+| **Enforces the scientific rules** | No, it is only told to respect them | Yes |
+
+An assistant can ignore an instruction. With correct metadata, it cannot make the command accept one donor as three. It could, however, write a wrong number into a request. Therefore a request that an assistant helped to write needs the researcher's confirmation.
+
+### Files
+
+| File | Read by | Content |
+|---|---|---|
+| `AGENTS.md` | Codex; Claude Code through the import | Project rules, stored once |
+| `CLAUDE.md` | Claude Code | One line: `@AGENTS.md` |
+| `.agents/skills/<name>/SKILL.md` | Codex; Claude Code through the pointer | The complete skill, stored once |
+| `.claude/skills/<name>/SKILL.md` | Claude Code | The same metadata, and the instruction to read the complete skill |
+
+The clients look for skills in different folders. Symbolic links would avoid the second file, but Git on Windows can check them out as plain text files. Small pointer files do not have this problem. Only the metadata exists twice, and a test compares it. The price: Claude Code has to open one more file, and it does so only if the model follows the pointer.
+
+### What is portable
+
+| Needs only Python and the repository | Needs local infrastructure |
+|---|---|
+| Instructions, skills, planning, conflict detection | Check by the pipeline: its clone and its Python environment |
+| Preview without the check by the pipeline | Later: dataset inspection, execution on a cluster |
+
+### Skills and MCP
+
+A skill is text that tells an assistant *how* to do a task. The Model Context Protocol (MCP) connects an assistant to a program that offers *functions* with defined inputs and outputs. The planned MCP server will offer planning and preview as such functions, also to clients without a terminal. The skills will remain useful, because they explain when to use a function and how to report its result. Both will call the same Python code.
+
+## 7. Current limits
 
 - The agent trusts the metadata summary. It does not open the dataset.
 - It does not check cell numbers, confounding or statistical power.
 - A preview does not check whether input files exist.
+- Input given under the pipeline section `samples` is not recognized and is reported as missing.
+- The skills have not been tested in conversations with a model.
 - Screens with several perturbations per cell are not described by the request format.
 - The minimum number of units is the default of the pipeline and cannot be changed in the request.
 - Workflow state exists only while the command runs.

@@ -1,0 +1,69 @@
+"""The instruction files for AI assistants: valid metadata, existing references, working commands."""
+
+import re
+import shlex
+from pathlib import Path
+
+import pytest
+
+from perturbseq_agent import cli
+
+ROOT = Path(__file__).parents[1]
+NAMES = ("perturbseq-plan", "perturbseq-preview")
+SKILLS = [ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude") for name in NAMES]
+DOCUMENTS = [ROOT / "AGENTS.md", ROOT / "README.md", *SKILLS]
+
+
+def label(path):
+    return str(path.relative_to(ROOT))
+
+
+def metadata(path):
+    """The front matter. Only 'key: value' lines are used here, so no YAML package is needed."""
+    _, head, body = path.read_text(encoding="utf-8").split("---\n", 2)
+    assert body.strip()
+    return dict(line.split(": ", 1) for line in head.splitlines())
+
+
+@pytest.mark.parametrize("path", SKILLS, ids=label)
+def test_skill_metadata_follows_the_agent_skills_specification(path):
+    fields = metadata(path)
+    assert set(fields) <= {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+    assert fields["name"] == path.parent.name
+    assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", fields["name"]) and len(fields["name"]) <= 64
+    assert 0 < len(fields["description"]) <= 1024 and len(fields["compatibility"]) <= 500
+    for value in fields.values():
+        assert ": " not in value and " #" not in value, "needs quotation marks in YAML"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_both_assistants_get_the_same_skill(name):
+    shared, pointer = (ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude"))
+    assert metadata(shared) == metadata(pointer)
+    assert f"](../../../.agents/skills/{name}/SKILL.md)" in pointer.read_text(encoding="utf-8")
+
+
+def test_claude_imports_the_shared_instructions():
+    assert (ROOT / "CLAUDE.md").read_text(encoding="utf-8").split() == ["@AGENTS.md"]
+
+
+@pytest.mark.parametrize("path", DOCUMENTS, ids=label)
+def test_references_exist_and_no_personal_path_is_needed(path):
+    text = path.read_text(encoding="utf-8")
+    for target in re.findall(r"\]\((?!https?://|#)([^)#\s]+)", text):
+        assert (path.parent / target).exists(), target
+    for file in re.findall(r"\bexamples/[\w/]+\.json", text):
+        assert (ROOT / file).is_file(), file
+    assert not re.search(r"/home/|/Users/|[A-Z]:\\", text)
+
+
+@pytest.mark.parametrize("path", DOCUMENTS, ids=label)
+def test_documented_commands_work(path, monkeypatch, capsys):
+    monkeypatch.chdir(ROOT)
+    blocks = re.findall(r"```bash\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL)
+    lines = "".join(blocks).replace("\\\n", " ").splitlines()
+    commands = [line.split("perturbseq_agent.cli ", 1)[1] for line in lines if "perturbseq_agent.cli " in line]
+    assert commands or path.parts[-4] == ".claude"
+    for command in commands:
+        assert cli.main(shlex.split(command)) == 0, command
+        assert capsys.readouterr().out

@@ -2,7 +2,7 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It can also translate the plan into a pipeline configuration and let the pipeline check it. It does not run analyses. There is no language model, MCP server or automated execution yet.
+> **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It can also translate the plan into a pipeline configuration and let the pipeline check it. It does not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. It contains no language model, MCP server or automated execution.
 
 ## Purpose
 
@@ -22,16 +22,38 @@ The scientific computation lives in a separate repository, [perturbseq-pipeline]
 
 The two will communicate through explicit interfaces. The agent will not rewrite statistical methods or change scientific assumptions on its own.
 
-## Try the prototype
+## Getting started
 
-It needs Python 3.10 or later and no other package. Run it from the root of this repository:
+```bash
+git clone https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic.git
+cd petrub-seq-pipeline-agentic
+```
+
+| | Planning | Checked configuration preview |
+|---|---|---|
+| **Python** | 3.10 or later, no other package | The environment of the scientific pipeline |
+| **Scientific pipeline** | Not needed | Needed, see [setup](#local-setup-with-the-pipeline) |
+
+There are three ways to use the repository. All of them end in the same commands, and the commands decide whether a design is supported.
+
+| | Way | You need |
+|---|---|---|
+| A | [Python command line](#a-python-command-line) | A terminal |
+| B | [Codex](#b-codex) | Your own Codex installation and account |
+| C | [Claude Code](#c-claude-code) | Your own Claude Code installation and account |
+
+An assistant sends what it reads to its provider. **Before you let it read confidential study information, check that your institution allows this.**
+
+## A. Python command line
+
+Run it from the root of this repository:
 
 ```bash
 export PYTHONPATH="$PWD/src"
 python -m perturbseq_agent.cli plan examples/01_donor_replicates.json --text
 ```
 
-Without `--text`, the result is printed as JSON. `python -m perturbseq_agent.cli capabilities` lists what the agent knows about the pipeline.
+In PowerShell, set `$env:PYTHONPATH = "$PWD\src"` (not tested). Without `--text`, the result is printed as JSON. `python -m perturbseq_agent.cli capabilities` lists what the agent knows about the pipeline.
 
 | Example | Situation | Result |
 |---|---|---|
@@ -63,6 +85,79 @@ The result shows each setting and who set it, missing information, conflicts, an
 
 The examples are synthetic. The [architecture page](docs/architecture/architecture.md) explains the design and the request format. To run the tests, install `pytest` and call `python -m pytest`.
 
+## Use it with an AI assistant
+
+The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and two *skills*: short procedures that an assistant loads when a task needs them.
+
+| Skill | Purpose |
+|---|---|
+| [`perturbseq-plan`](.agents/skills/perturbseq-plan/SKILL.md) | Check a request, propose a plan, explain a refusal |
+| [`perturbseq-preview`](.agents/skills/perturbseq-preview/SKILL.md) | Translate a plan and a runtime file into a configuration preview |
+
+The skills tell the assistant to run the commands above and to explain their output. The rules for experimental designs are in the Python code, not in the skills. An assistant can still make mistakes in its explanation, so compare it with the output of the command.
+
+### B. Codex
+
+Start `codex` in the root of this repository. It reads `AGENTS.md` and looks for skills in `.agents/skills/`.
+
+- **List the skills:** `/skills`
+- **Use a skill:** type `$` and its name
+
+```text
+$perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
+$perturbseq-preview Generate a configuration preview for the donor-level demonstration.
+Explain why the one-donor, four-lane example cannot support donor-level inference.
+```
+
+According to its documentation, Codex shows the model only the names of skills by default from version 0.176.0. Use `$` if a skill is not chosen automatically.
+
+### C. Claude Code
+
+Start `claude` in the root of this repository. It reads `CLAUDE.md`, which imports `AGENTS.md`, and looks for skills in `.claude/skills/`.
+
+- **List the skills:** `/skills`
+- **Use a skill:** type `/` and its name
+
+```text
+/perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
+/perturbseq-preview Generate a configuration preview for the donor-level demonstration.
+Explain why the one-donor, four-lane example cannot support donor-level inference.
+```
+
+### Expected result of the commands
+
+| Prompt | Command output |
+|---|---|
+| Three-donor example | `AWAITING_APPROVAL`: a plan with the unit `donor_id` and its limitations |
+| Configuration preview | With the pipeline `PASSED`, without it `NOT_CHECKED`; always `NOT_AUTHORIZED` |
+| One donor, four lanes | `BLOCKED`: one independent unit, at least three are needed |
+
+### What has been tested
+
+| | Codex CLI 0.172.0 | Claude Code 2.1.355 |
+|---|---|---|
+| Finds both skills | Yes | Yes |
+| Loads the project instructions | Yes | Yes |
+| Conversation with a model | **Not tested** | **Not tested** |
+
+The first two rows were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested.
+
+### Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| The assistant does not know the skills | Start it in the root of this repository and check `/skills` |
+| The skill is not chosen automatically | Name it: `$perturbseq-plan` or `/perturbseq-plan` |
+| `No module named 'perturbseq_agent'` | Set `PYTHONPATH` as shown above and run the command from the root |
+| `pipeline validation NOT_CHECKED` | The pipeline is not installed. Planning still works; see the [setup](#local-setup-with-the-pipeline) |
+| "does not know the sections" | Python found another copy of the pipeline. Check the line `Checked with:` and `PYTHONPATH` |
+
+### Limitations
+
+- The dataset summary is written by you. Nothing compares it with the actual file.
+- There is no function for inspecting data, running analyses, submitting jobs or reading results.
+- Input under the pipeline section `samples` is not recognized by `preview` yet.
+
 ## Scientific principles
 
 - **Biology first.** The researcher defines the question, the design, the controls and the experimental unit, and draws the conclusions.
@@ -77,7 +172,7 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 |---|---|---|
 | 2A | Architecture and planning prototype | Implemented |
 | 2B | Pipeline adapter and configuration preview | Implemented |
-| 2C | Portable project instructions and skills for coding agents | Planned |
+| 2C | Portable instructions and skills for Codex and Claude Code | Implemented, not yet tested in conversations with a model |
 | 3 | Inspection of real datasets | Planned |
 | 4 | Natural-language questions | Planned |
 | 5 | Model Context Protocol (MCP) server | Planned |
@@ -88,7 +183,7 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 
 ## Local setup with the pipeline
 
-The planning prototype runs without the pipeline. One test compares the capability registry with it, and is skipped if the clone is absent.
+The planning prototype runs without the pipeline. Tests that compare the agent with it are skipped if the clone is absent.
 
 The pipeline is a separate dependency. It is kept as an independent clone inside `workspace/`, which this repository ignores, and is pinned to one exact commit:
 
