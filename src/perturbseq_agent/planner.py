@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Sequence
+import re
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from .schemas import AnalysisPlan, BiologicalQuestion, DatasetMetadata, Outcome
 from .schemas import PipelineCapability, PlanStep, ValidationResult
@@ -25,6 +26,35 @@ def modules_for(
     return [registry[name] for name in needed] + [requested]
 
 
+def _input_settings(dataset: DatasetMetadata) -> Dict[str, Any]:
+    """Hand the confirmed mapping of an inspected file to the pipeline, which would otherwise use its own defaults."""
+    if not dataset.source:
+        return {}
+    settings: Dict[str, Any] = {
+        "input.mode": "h5ad",
+        "input.guide_obs_column": dataset.with_role("perturbation")[0],
+        # Use each label as it is. By default, the pipeline cuts labels at '_', '-' and '.'.
+        "guides.target_regex": "^(.*)$",
+    }
+    if not dataset.n_excluded:
+        settings["input.h5ad"] = dataset.source
+    if dataset.counts_location:
+        layer = dataset.counts_location.partition("/")[2]
+        settings["input.counts_layer"] = layer or None  # None means X
+    if dataset.control_labels:
+        settings["guides.ntc_patterns"] = [f"^{re.escape(label)}$" for label in dataset.control_labels]
+    return settings
+
+
+def _input_requirement(dataset: DatasetMetadata) -> Optional[str]:
+    if not dataset.n_excluded:
+        return None
+    return (
+        f"Input data: {dataset.source} also holds {dataset.n_excluded:,} cells outside the population "
+        f"{dataset.population!r}. Create a file with only this population, inspect it and plan again."
+    )
+
+
 def build_plan(
     question: BiologicalQuestion,
     dataset: DatasetMetadata,
@@ -37,7 +67,7 @@ def build_plan(
 
     unit = question.experimental_unit if any(m.min_units for m in modules) else None
     columns = {"$unit": unit, "$cell_type": next(iter(dataset.with_role("cell_type")), None)}
-    settings: Dict[str, Any] = {}
+    settings = _input_settings(dataset)
     limitations: List[str] = []
     for module, validation in zip(modules, validations):
         for key, value in module.settings.items():
@@ -54,5 +84,6 @@ def build_plan(
         experimental_unit=unit,
         pipeline_settings=settings,
         limitations=tuple(limitations),
-        left_to_the_pipeline=LEFT_TO_THE_PIPELINE,
+        left_to_the_pipeline=LEFT_TO_THE_PIPELINE[:-1] if dataset.source else LEFT_TO_THE_PIPELINE,
+        input_requirement=_input_requirement(dataset),
     )

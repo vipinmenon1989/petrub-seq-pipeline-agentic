@@ -4,7 +4,7 @@
 
 An agentic AI layer, in early development, for planning and running Perturb-seq analyses with an existing scientific pipeline.
 
-> **Status: planning prototype.** The command below checks a structured request and proposes an analysis plan. It can also translate the plan into a pipeline configuration and let the pipeline check it. It does not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. It contains no language model, MCP server or automated execution.
+> **Status: planning prototype.** The commands below inspect a dataset file, check a structured request and propose an analysis plan. They can also translate the plan into a pipeline configuration and let the pipeline check it. They do not run analyses. You can use it from the command line, or through the included skills for Codex and Claude Code. It contains no language model, MCP server or automated execution.
 
 ## Purpose
 
@@ -31,10 +31,10 @@ git clone https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic.git
 cd petrub-seq-pipeline-agentic
 ```
 
-| | Planning | Checked configuration preview |
-|---|---|---|
-| **Python** | 3.10 or later, no other package | The environment of the scientific pipeline |
-| **Scientific pipeline** | Not needed | Needed, see [setup](#local-setup-with-the-pipeline) |
+| | Planning | Dataset inspection | Checked configuration preview |
+|---|---|---|---|
+| **Python** | 3.10 or later, no other package | Also the package `h5py` | The environment of the scientific pipeline |
+| **Scientific pipeline** | Not needed | Not needed | Needed, see [setup](#local-setup-with-the-pipeline) |
 
 There are three ways to use the repository. All of them end in the same commands, and the commands decide whether a design is supported.
 
@@ -64,6 +64,29 @@ In PowerShell, set `$env:PYTHONPATH = "$PWD\src"` (not tested). Without `--text`
 | `03_one_donor.json` | 1 donor on 4 lanes | Refuses: lanes are not donors |
 | `04_organoid_pools.json` | 6 organoid pools from 1 donor | Pool-level plan with its limitations |
 
+### Inspect a dataset
+
+`inspect` reads an AnnData file (`.h5ad`) and describes it, so you do not have to write the dataset summary yourself. It needs `h5py`. In your own environment, `python -m pip install ".[inspect]"` installs it together with this package. The example uses a small synthetic file:
+
+```bash
+python scripts/make_demo_dataset.py scratch/synthetic_screen.h5ad
+python -m perturbseq_agent.cli inspect scratch/synthetic_screen.h5ad --text --export scratch/profile.json
+```
+
+The file is opened read-only. Metadata is counted completely; of each expression matrix, at most 100,000 values are read. **The inspector observes and proposes. It decides nothing:** not the control, not the experimental unit, and not whether samples are independent.
+
+You decide in a small study file with your question and the confirmed roles, for example [`examples/studies/synthetic_screen.json`](examples/studies/synthetic_screen.json). `confirm` counts the cells of the confirmed groups and writes an ordinary request:
+
+```bash
+python -m perturbseq_agent.cli confirm examples/studies/synthetic_screen.json \
+    --profile scratch/profile.json --text --export scratch/request.json
+python -m perturbseq_agent.cli plan scratch/request.json --text
+```
+
+The example leaves one decision open, so the plan asks for it: some cells were sequenced before induction. In a copy of the study file, set `population` to `"all_cells"` or to `{"induction": ["induced"]}`, and compare the results.
+
+Exports never replace a file. They contain the path of your dataset and the labels of its columns, so keep them private. The [architecture page](docs/architecture/architecture.md#inspection) describes the study file. The [contract for a later MCP tool](docs/architecture/mcp-dataset-inspection.md) lists the complete output and the error codes.
+
 ### Preview the pipeline configuration
 
 `preview` translates a plan into the configuration of the scientific pipeline. It needs the pipeline clone ([setup](#local-setup-with-the-pipeline)) and its Python environment. What the plan does not contain, such as input files and the output folder, comes from a separate runtime file:
@@ -89,10 +112,11 @@ The examples are synthetic. The [architecture page](docs/architecture/architectu
 
 ## Use it with an AI assistant
 
-The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and two *skills*: short procedures that an assistant loads when a task needs them.
+The repository contains instructions ([`AGENTS.md`](AGENTS.md)) and three *skills*: short procedures that an assistant loads when a task needs them.
 
 | Skill | Purpose |
 |---|---|
+| [`perturbseq-inspect`](.agents/skills/perturbseq-inspect/SKILL.md) | Describe a `.h5ad` file, ask for the decisions, and prepare the request |
 | [`perturbseq-plan`](.agents/skills/perturbseq-plan/SKILL.md) | Check a request, propose a plan, explain a refusal |
 | [`perturbseq-preview`](.agents/skills/perturbseq-preview/SKILL.md) | Translate a plan and a runtime file into a configuration preview |
 
@@ -106,6 +130,7 @@ Start `codex` in the root of this repository. It reads `AGENTS.md` and looks for
 - **Use a skill:** type `$` and its name
 
 ```text
+$perturbseq-inspect Inspect study/screen.h5ad and tell me what I have to decide.
 $perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
 $perturbseq-preview Generate a configuration preview for the donor-level demonstration.
 Explain why the one-donor, four-lane example cannot support donor-level inference.
@@ -121,6 +146,7 @@ Start `claude` in the root of this repository. It reads `CLAUDE.md`, which impor
 - **Use a skill:** type `/` and its name
 
 ```text
+/perturbseq-inspect Inspect study/screen.h5ad and tell me what I have to decide.
 /perturbseq-plan Evaluate the three-donor example and explain the proposed analysis.
 /perturbseq-preview Generate a configuration preview for the donor-level demonstration.
 Explain why the one-donor, four-lane example cannot support donor-level inference.
@@ -138,11 +164,12 @@ Explain why the one-donor, four-lane example cannot support donor-level inferenc
 
 | | Codex CLI 0.172.0 | Claude Code 2.1.355 |
 |---|---|---|
-| Finds both skills | Yes | Yes |
+| Finds the skills for planning and preview | Yes | Yes |
+| Finds the skill for inspection | **Not tested** | **Not tested** |
 | Loads the project instructions | Yes | Yes |
 | Conversation with a model | **Not tested** | **Not tested** |
 
-The first two rows were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested.
+The rows with "Yes" were checked on Linux without a network connection, so no model was involved. It is therefore not known yet how reliably a skill is chosen automatically, or how well an assistant follows it and explains the result. Other assistants, desktop apps, editor extensions, macOS and Windows were not tested.
 
 ### Troubleshooting
 
@@ -151,13 +178,17 @@ The first two rows were checked on Linux without a network connection, so no mod
 | The assistant does not know the skills | Start it in the root of this repository and check `/skills` |
 | The skill is not chosen automatically | Name it: `$perturbseq-plan` or `/perturbseq-plan` |
 | `No module named 'perturbseq_agent'` | Set `PYTHONPATH` as shown above and run the command from the root |
+| `MISSING_DEPENDENCY` | `h5py` is not installed. Planning works without it |
 | `pipeline validation NOT_CHECKED` | The pipeline is not installed. Planning still works; see the [setup](#local-setup-with-the-pipeline) |
 | "does not know the sections" | Python found another copy of the pipeline. Check the line `Checked with:` and `PYTHONPATH` |
 
 ### Limitations
 
-- The dataset summary is written by you. Nothing compares it with the actual file.
-- There is no function for inspecting data, running analyses, submitting jobs or reading results.
+- A request written by hand is not compared with a file. Use `inspect` and `confirm` for that.
+- The inspector recognizes columns by English names, and by gene names among their values. It lists all other columns in the JSON output, without a proposal.
+- Whole numbers in a sample are compatible with raw counts, but they are not a proof.
+- The pipeline has no setting to select cells. If you choose a part of the cells, the preview asks for a file that holds only these.
+- There is no function for running analyses, submitting jobs or reading results.
 - Input under the pipeline section `samples` is not recognized by `preview` yet.
 
 ## Scientific principles
@@ -176,7 +207,7 @@ The first two rows were checked on Linux without a network connection, so no mod
 | 2B | Pipeline adapter and configuration preview | Implemented |
 | 2C | Portable instructions and skills for Codex and Claude Code | Implemented, not yet tested in conversations with a model |
 | 2D | Automated checks (CI) and a tested package (CD) | Implemented; the badge above shows the latest result on `main` |
-| 3 | Inspection of real datasets | Planned |
+| 3 | Inspection of real datasets | Implemented for `.h5ad` files; the skill is not yet tested in conversations with a model |
 | 4 | Natural-language questions | Planned |
 | 5 | Model Context Protocol (MCP) server | Planned |
 | 6 | Agent reasoning, planning and tool selection | Planned |
@@ -246,7 +277,7 @@ Use a virtual environment for the installation. With the pipeline clone and its 
 
 **Package.** `python scripts/check_quality.py --only package --dist dist` writes a wheel and a source archive to `dist/`. In CI, they can be downloaded from the workflow run for 14 days. They contain the Python package with the command `perturbseq-agent`. **The skills, `AGENTS.md` and the examples are not in the wheel.** To use them, clone the repository. Nothing is published to PyPI.
 
-**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, run no real data, and do not test how a model uses the skills. A pattern search cannot prove that there are no secrets. CI uses Linux only.
+**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, use no real data, and do not test how a model uses the skills. A pattern search cannot prove that there are no secrets. CI uses Linux only.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes branches, pull requests and the optional check before each push.
 

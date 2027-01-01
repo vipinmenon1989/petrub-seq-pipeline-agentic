@@ -373,6 +373,10 @@ def check_package(keep: Optional[Path] = None) -> Result:
         smoke = run(scripts / "perturbseq-agent", "plan", request, cwd=outside)
         if smoke.returncode or json.loads(smoke.stdout)["current"] != "AWAITING_APPROVAL":
             return Result([f"the installed command failed: {smoke.stdout.strip()[-2000:]}"])
+        # Installed without h5py: planning works, and inspection names what is missing.
+        look = run(scripts / "perturbseq-agent", "inspect", request, cwd=outside)
+        if look.returncode != 2 or "MISSING_DEPENDENCY" not in look.stdout:
+            return Result([f"inspection without h5py gives no clear message: {look.stdout.strip()[-2000:]}"])
         if keep:
             keep.mkdir(parents=True, exist_ok=True)
             for file in files:

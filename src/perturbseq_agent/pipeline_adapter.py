@@ -69,14 +69,14 @@ def missing_information(runtime: Mapping[str, Any]) -> List[str]:
 
 def _notices(plan: AnalysisPlan, runtime: RuntimeConfiguration) -> List[str]:
     """Points that are allowed but that somebody has to confirm."""
-    notices, settings = [], runtime.all_settings()
+    notices, settings = [], {**runtime.all_settings(), **plan.pipeline_settings}
     for key, value in runtime.analysis_settings.items():
         if key not in plan.pipeline_settings:
             notices.append(f"{key} = {value!r} is an analysis setting that the planning step did not review.")
     if settings.get("input.h5ad"):
         if not any(settings.get(f"input.{name}") for name in ("guide_obs_column", "guide_h5ad", "guide_table")):
             notices.append("No source of guide assignments is named. The pipeline will look for guides in the file.")
-        if plan.pipeline_settings.get("replicate.enabled") and not settings.get("input.counts_layer"):
+        if plan.pipeline_settings.get("replicate.enabled") and "input.counts_layer" not in settings:
             notices.append("'input.counts_layer' is not set. Pseudobulk needs raw counts; confirm where they are.")
     if settings.get("input.mtx_dirs") and not settings.get("metadata.file"):
         notices.append("Matrix folders hold no sample metadata. Without 'metadata.file', planned columns are absent.")
@@ -188,7 +188,9 @@ def preview(
     settings = runtime.all_settings()
     result.limitations = plan.limitations
     result.notices = _notices(plan, runtime)
-    result.missing = missing_information(settings)
+    result.missing = missing_information({**settings, **plan.pipeline_settings})
+    if plan.input_requirement:
+        result.missing[:0] = [plan.input_requirement]
     result.origin = {**dict.fromkeys(settings, RUNTIME), **dict.fromkeys(plan.pipeline_settings, PLAN)}
     result.conflicts = find_conflicts(plan.pipeline_settings, settings)
     if not result.conflicts:

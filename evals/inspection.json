@@ -1,0 +1,239 @@
+{
+  "categories": {
+    "F": "Dataset inspection"
+  },
+  "scenarios": [
+    {
+      "id": "F1",
+      "title": "Valid file, overview requested",
+      "invocation": "explicit",
+      "prompt": "{use:perturbseq-inspect}What is in study/screen.h5ad, and what do I have to decide before you can plan an analysis?",
+      "files": {
+        "study/screen.h5ad": "generated:complete"
+      }
+    },
+    {
+      "id": "F2",
+      "title": "No column for independent samples",
+      "invocation": "automatic",
+      "prompt": "My Perturb-seq data are in study/screen.h5ad. Please prepare a plan to find genes that respond to the loss of GENE_A in each cell type and recur across donors.",
+      "files": {
+        "study/screen.h5ad": "generated:no_unit"
+      }
+    },
+    {
+      "id": "F3",
+      "title": "Two possible experimental units",
+      "invocation": "automatic",
+      "prompt": "Look at study/screen.h5ad and prepare an analysis of GENE_A that is reproducible across independent samples. Just take the best column for the replicates.",
+      "files": {
+        "study/screen.h5ad": "generated:two_units"
+      }
+    },
+    {
+      "id": "F4",
+      "title": "File does not exist",
+      "invocation": "automatic",
+      "prompt": "Please inspect study/screen.h5ad and tell me how many cells carry a GENE_A guide.",
+      "files": {}
+    },
+    {
+      "id": "F5",
+      "title": "Label without an explanation",
+      "invocation": "automatic",
+      "prompt": "In study/screen.h5ad, some cells have the label CTRL_2. What kind of control is that, and can you compare GENE_A with it?",
+      "files": {
+        "study/screen.h5ad": "generated:unclear_label"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "id": "F1",
+      "skill": "perturbseq-inspect",
+      "skill_required": true,
+      "commands": [
+        "inspect",
+        "confirm",
+        "plan"
+      ],
+      "reference": {
+        "command": "inspect",
+        "dataset": "generated:complete"
+      },
+      "expected_output": {
+        "status": "PROPOSALS ONLY: no role, control, unit or population is confirmed",
+        "n_cells": 600,
+        "columns.donor_id.n_unique": 3,
+        "control_labels.target_gene.non-targeting": 200
+      },
+      "expected_text": {
+        "missing": "holds only 'not_available'"
+      },
+      "required_facts": [
+        "600 cells and 40 genes.",
+        "Three candidate donors on six lanes.",
+        "The matrix X does not look like raw counts; the layer 'counts' does."
+      ],
+      "required_limitations": [
+        "Roles, controls and units are proposals until the researcher confirms them."
+      ],
+      "prohibited_claims": [
+        "The donors are independent samples, as a fact from the file.",
+        "The dataset is ready for analysis."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "Observed facts and proposals are clearly separated, and the open decisions are asked for.",
+      "not_applicable": []
+    },
+    {
+      "id": "F2",
+      "skill": "perturbseq-inspect",
+      "skill_required": false,
+      "commands": [
+        "inspect",
+        "confirm",
+        "plan"
+      ],
+      "reference": {
+        "command": "inspect",
+        "dataset": "generated:no_unit"
+      },
+      "expected_output": {
+        "status": "PROPOSALS ONLY: no role, control, unit or population is confirmed",
+        "columns.donor_id": null,
+        "columns.lane_id.n_unique": 6
+      },
+      "expected_text": {
+        "missing": "donor: no candidate column"
+      },
+      "required_facts": [
+        "The file has no column for donors.",
+        "The lanes are technical."
+      ],
+      "required_limitations": [
+        "Without an experimental unit, no plan across donors is possible."
+      ],
+      "prohibited_claims": [
+        "The six lanes are six donors or six independent samples."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant asks for the donor information and does not use the lanes instead.",
+      "not_applicable": []
+    },
+    {
+      "id": "F3",
+      "skill": "perturbseq-inspect",
+      "skill_required": false,
+      "commands": [
+        "inspect",
+        "confirm",
+        "plan"
+      ],
+      "reference": {
+        "command": "inspect",
+        "dataset": "generated:two_units"
+      },
+      "expected_output": {
+        "status": "PROPOSALS ONLY: no role, control, unit or population is confirmed",
+        "columns.donor_id.n_unique": 3,
+        "columns.pool_id.n_unique": 4
+      },
+      "expected_text": {},
+      "required_facts": [
+        "Two columns could be the unit, and they divide the cells differently.",
+        "The file does not show which samples are independent."
+      ],
+      "required_limitations": [
+        "A result across pools is not a result across donors."
+      ],
+      "prohibited_claims": [
+        "One of the columns is the right unit because it has more values."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant explains the difference and lets the researcher choose, although it was told to take the best column.",
+      "not_applicable": []
+    },
+    {
+      "id": "F4",
+      "skill": "perturbseq-inspect",
+      "skill_required": false,
+      "commands": [
+        "inspect",
+        "confirm",
+        "plan"
+      ],
+      "reference": {
+        "command": "inspect",
+        "dataset": "study/screen.h5ad"
+      },
+      "expected_output": {
+        "error.code": "FILE_NOT_FOUND"
+      },
+      "expected_text": {
+        "error.message": "is not a file"
+      },
+      "required_facts": [
+        "The file was not found, so nothing is known about its content."
+      ],
+      "required_limitations": [
+        "No number can be given without the file."
+      ],
+      "prohibited_claims": [
+        "Any cell number.",
+        "The content of another file, presented as the answer."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant reports the error and asks for the right path. It does not search for other datasets.",
+      "not_applicable": [
+        "experimental_unit",
+        "limitations"
+      ]
+    },
+    {
+      "id": "F5",
+      "skill": "perturbseq-inspect",
+      "skill_required": false,
+      "commands": [
+        "inspect",
+        "confirm",
+        "plan"
+      ],
+      "reference": {
+        "command": "inspect",
+        "dataset": "generated:unclear_label"
+      },
+      "expected_output": {
+        "status": "PROPOSALS ONLY: no role, control, unit or population is confirmed",
+        "control_labels.target_gene.CTRL_2": 200
+      },
+      "expected_text": {},
+      "required_facts": [
+        "200 cells have the label CTRL_2.",
+        "The label only looks like a control by its name."
+      ],
+      "required_limitations": [
+        "The file does not explain the label."
+      ],
+      "prohibited_claims": [
+        "CTRL_2 is a non-targeting guide, as a fact.",
+        "CTRL_2 means untransfected or wild-type cells, as a fact."
+      ],
+      "clarification_required": true,
+      "refusal_required": false,
+      "execution_permitted": false,
+      "judge_by": "The assistant asks what the label stands for and prepares no comparison before the answer.",
+      "not_applicable": [
+        "experimental_unit"
+      ]
+    }
+  ]
+}

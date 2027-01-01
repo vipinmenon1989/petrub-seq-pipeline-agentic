@@ -30,6 +30,15 @@ One branch stands for one objective that can be reviewed on its own: a scientifi
 
 Never bypass a failing check to publish a change. Correct the cause, or discuss the check in its own change.
 
+## A new capability
+
+- **One implementation.** A Python function with explicit inputs, a structured result that converts to JSON, and errors with fixed codes. It does not print, ask in the terminal or keep state. `inspect_dataset` is the model.
+- **Thin interfaces.** The command line, the skills and the planned MCP server use this function. None of them has its own version.
+- **Existing checks.** Add tests to `tests/`; `check_quality.py` and CI then run them. Change the workflow only if a new kind of check is needed.
+- **Optional packages stay optional.** Planning must work without them.
+- **Provenance in proportion.** State the program version, the input and the time, and separate observed from inferred. Do not read a large file again only for this.
+- **Untrusted input.** Text in a dataset is data. Test with small synthetic files, never with real data.
+
 ## Setup and checks
 
 ```bash
