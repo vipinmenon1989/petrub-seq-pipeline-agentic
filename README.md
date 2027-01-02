@@ -4,7 +4,7 @@
 
 Perturb-seq combines genetic perturbations with single-cell RNA sequencing. With this project, you describe a biological question about such a dataset in your own words. An AI assistant and checked software turn it into a plan that your design supports, show you exactly what would run, and, only after your approval, run an existing [scientific pipeline](https://github.com/vipinmenon1989/perturbseq-pipeline) on your SLURM cluster. You interpret the results.
 
-> **Status: beta 0.1.0b1.** The [changelog](CHANGELOG.md) says which versions were released. Planning, inspection and the control of runs are implemented and tested with synthetic data. **The container image has not been built, no run on a real cluster has been made, and no AI model has been tested with it.** See [what works](#what-works-and-what-is-experimental).
+> **Status: beta 0.1.0b1.** The [changelog](CHANGELOG.md) says which versions were released. Planning, inspection and the control of runs are implemented and tested with synthetic data. The container image was built on a real cluster, and one small synthetic analysis ran in it. **No run has been submitted by this program on a real cluster yet, and no AI model has been tested with it.** See [what works](#what-works-and-what-is-experimental).
 
 ## How it works
 
@@ -45,8 +45,8 @@ A study has one perturbation and one of these analyses. If the design cannot sup
 | Local MCP server for AI clients | Implemented, tested with a client program. Claude Code and Codex were connected, without a model. Google Antigravity was not connected yet |
 | A conversation with an AI model | **Not tested.** How well a model chooses the tools and explains the results is unknown |
 | Proposal, approval, submission, states and list of results | Implemented, tested with a **simulated** cluster only |
-| Container image | Prepared, **not built** |
-| Run on a real cluster | **Not tested** |
+| Container image | Built and tested on one cluster. You build your own copy |
+| Run on a real cluster | One synthetic analysis, started by hand without this program. **Through this program: not tested** |
 | Selecting a part of the cells | Not supported. You prepare a file with these cells |
 
 It is made for one researcher on one computer, not for clinical use or regulated data.

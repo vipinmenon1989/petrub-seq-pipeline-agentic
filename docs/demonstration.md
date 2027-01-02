@@ -6,7 +6,7 @@ This page leads through the whole way with one question and one small synthetic 
 |---|---|---|
 | [1. Simulation](#part-1-without-a-model-and-without-a-cluster) | The [installation](installation.md) | Works, also in CI |
 | [2. Conversation](#part-2-a-conversation-with-your-assistant) | Your own Claude Code, Codex or Google Antigravity | **Not done yet** |
-| [3. Real run](#part-3-one-run-with-and-without-the-agent) | A SLURM cluster, and the tested [image](container.md) | **Not done yet** |
+| [3. Real run](#part-3-one-run-with-and-without-the-agent) | A SLURM cluster, and the tested [image](container.md) | Without the agent: done once. With the agent: **not done yet** |
 
 The dataset is invented. Its results have no biological meaning.
 
@@ -131,7 +131,7 @@ If both give the same tables, the agent runs the pipeline faithfully. It does no
 ### Prepare
 
 1. [Build the image](container.md#build).
-2. Write your private [settings](execution.md#settings). For this demonstration, the limits 2 CPUs, 8 GB and 30 minutes are enough. Without the image, the pipeline needed about one minute and 1 GB for this file.
+2. Write your private [settings](execution.md#settings). For this demonstration, the limits 2 CPUs, 8 GB and 30 minutes are enough. Our run without the agent needed 45 seconds and 0.9 GB.
 3. [Test the image](container.md#test-it) with these settings.
 4. Create the folders of the settings and one for the results of route A, and write the dataset:
 

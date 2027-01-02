@@ -17,8 +17,8 @@ An *interface* is what other people or files depend on: commands and their optio
 
 | Planned | When |
 |---|---|
-| `0.1.0b1` | Now. Everything is implemented, and tested without a cluster, an image and a model |
-| `0.1.0` | After the image was built and tested, one run was made on a real cluster, and one conversation with a model was recorded |
+| `0.1.0b1` | Now. Everything is implemented. The image was built and tested, but no run was submitted by this program on a real cluster, and no model was involved |
+| `0.1.0` | After one run through this program on a real cluster, and one recorded conversation with a model |
 | `1.0.0` | After other people have used it, and the interfaces did not have to change |
 
 ## What a release contains

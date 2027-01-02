@@ -2,7 +2,7 @@
 
 An analysis runs in an Apptainer image, so that it uses the same Python packages on every computer. This page explains how to build the image, test it and identify it.
 
-> **State: proposed.** The definition is written, and every package in it exists with the stated checksum. **Nobody has built the image yet.** Until you have done the steps of this page, treat it as a proposal.
+> **State: built and tested on one cluster.** On 1 January 2027, the image was built in a job on a compute node with Apptainer 1.3.6. All 11 checks of this page passed there, and one small synthetic analysis ended normally in it. **It is not scientifically validated,** and nobody has tried it on another cluster. No image is published, so you build your own. After this build, one line of the import test at the end of the definition was corrected. The corrected line works in the image, but no image was built from the corrected file yet.
 
 | State of an image | Shown by |
 |---|---|
@@ -33,11 +33,11 @@ You need Apptainer on Linux (x86-64), access to Docker Hub and PyPI, and space:
 |---|---|
 | Downloads: base image and packages | About 265 MB |
 | Temporary folder during the build | About 3 GB |
-| Finished image, estimated | 0.4 to 0.5 GB |
+| Finished image | 323 MB |
 
-Building needs no administrator rights if the computer allows user namespaces. This is the default on most clusters with a current Apptainer. **Ask your institution where builds are allowed.** Packing the image uses several processors for a short time, which can be too much for a busy login node.
+Building needs no administrator rights if the computer allows user namespaces. This is the default on most clusters with a current Apptainer. **Ask your institution where builds are allowed.** On many clusters the login node is not for this, so build in a job. Ours had 2 CPUs and 8 GB, and the build took two minutes. The compute node must reach Docker Hub and PyPI.
 
-By default, Apptainer writes its cache to your home folder and temporary files to `/tmp`. Both are often too small, so choose other places.
+By default, Apptainer writes its cache to your home folder and temporary files to `/tmp`. On a login node, both are often too small. The best place is a large **local** disk of the compute node, because a network file system often cannot store all attributes of the files.
 
 ## Build
 
@@ -48,8 +48,11 @@ export APPTAINER_CACHEDIR=/path/to/large/storage/apptainer-cache
 export APPTAINER_TMPDIR=/path/to/large/storage/apptainer-tmp
 mkdir -p "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR" /path/to/images
 
-nice apptainer build /path/to/images/perturbseq-pipeline.sif containers/perturbseq-pipeline.def
+env -i PATH="$PATH" HOME="$HOME" APPTAINER_CACHEDIR="$APPTAINER_CACHEDIR" APPTAINER_TMPDIR="$APPTAINER_TMPDIR" \
+    apptainer build /path/to/images/perturbseq-pipeline.sif containers/perturbseq-pipeline.def
 ```
+
+`env -i` keeps the variables of your shell out. Apptainer gives them to the last step of the build, the import of the packages. There, a variable such as `TMPDIR` can name a folder that does not exist inside the image.
 
 The build installs only the packages of the lock file and compares each with its checksum. At the end it imports the main packages. If one step fails, there is no image.
 

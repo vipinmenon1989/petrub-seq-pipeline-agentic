@@ -11,7 +11,7 @@ This page describes the program. It records the interpretation of a question, in
 | Deterministic validation and planning | |
 | Configuration preview, checked by the pipeline | |
 | Study record that can be resumed; planning states up to `AWAITING_APPROVAL` | |
-| [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster only | Test on a real cluster; a built and tested image |
+| [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster only | Test on a real cluster |
 | Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) for these and other clients | [Remote server](../portability.md#local-and-remote-mcp-servers) for several users |
 
 The program contains no language model. An assistant can use it through skills ([section 6](#6-use-through-an-ai-assistant)) or through the MCP server ([section 7](#7-the-mcp-server)), but the checks and refusals of the code do not depend on a model.

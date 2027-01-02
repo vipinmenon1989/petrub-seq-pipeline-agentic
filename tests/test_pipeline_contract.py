@@ -20,7 +20,7 @@ FILES = ("01_donor_replicates.json", "runtime/demo.json")
 pytestmark = pytest.mark.skipif(not SOURCE.is_dir(), reason="needs the pipeline clone in workspace/")
 
 
-def test_the_proposed_image_has_every_dependency():
+def test_the_image_has_every_dependency():
     def names(lines):
         return {re.match(r"[A-Za-z0-9-]+", line)[0].lower() for line in lines if line and not line.startswith("#")}
 

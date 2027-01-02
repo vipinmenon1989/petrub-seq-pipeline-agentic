@@ -2,7 +2,7 @@
 
 This page explains how a confirmed study becomes a job of SLURM, and how its results are recorded. Nothing starts without your approval of the exact execution.
 
-> **State.** Implemented, and tested on Linux with a **simulated** scheduler, container program and pipeline. On a real cluster, only the questions to `squeue` and `sacct` were tried. **No real job, real Apptainer image or real analysis has been tested.** See [what is missing](#before-the-first-real-run).
+> **State.** Implemented, and tested on Linux with a **simulated** scheduler, container program and pipeline. On a real cluster, the image was built and tested with the mounts and options of a run, and one synthetic analysis ran in it without this program. **No job has been submitted by this program on a real cluster yet.** See [what is missing](#before-the-first-real-run).
 
 Planning does not need any of this. For runs, [install](installation.md) the option `execution`, and get the pipeline and the [image](container.md).
 
@@ -183,9 +183,9 @@ The pipeline continues after some failed stages. **A completed job can therefore
 
 ## Apptainer
 
-The [container page](container.md) explains how to build, test and identify the image. **It has not been built yet.** The image holds the Python packages, not the pipeline: each job gets the source of the approved commit.
+The [container page](container.md) explains how to build, test and identify the image. It was built and tested on one cluster. The image holds the Python packages, not the pipeline: each job gets the source of the approved commit.
 
-The job uses `--containall --no-home --cleanenv` and mounts five places: the dataset and the job files read-only; logs, output and a temporary folder writable. Packages in your home folder and variables of your shell do not get in. With `gpus` above 0, `--nv` is added. The proposed image has no GPU packages.
+The job uses `--containall --no-home --cleanenv` and mounts five places: the dataset and the job files read-only; logs, output and a temporary folder writable. Packages in your home folder and variables of your shell do not get in. With `gpus` above 0, `--nv` is added. The image has no GPU packages.
 
 ## Reproducibility
 

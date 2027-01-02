@@ -6,7 +6,7 @@ The newest version is at the top. [docs/releasing.md](docs/releasing.md) explain
 
 The first version that others can test. It covers the whole way from a question to the list of results of an approved run.
 
-**Not verified yet:** the container image has not been built, no run on a real cluster has been made, and no AI model has used the tools. This is why the version is a beta.
+**Not verified yet:** no run has been submitted by this program on a real cluster, and no AI model has used the tools. This is why the version is a beta. The container image was built and tested on one SLURM cluster, and one small synthetic analysis, started without this program, ended normally in it.
 
 ### What it can do
 
@@ -30,7 +30,7 @@ The first version that others can test. It covers the whole way from a question 
 ### Known limitations
 
 - Input of a run is one `.h5ad` file with one perturbation for each cell. Cells cannot be selected by the pipeline.
-- Runs are CPU only in the proposed image. There are no job arrays, and a stopped calculation is not continued.
+- Runs are CPU only, because the image has no GPU packages. There are no job arrays, and a stopped calculation is not continued.
 - For one researcher on one computer. There are no user accounts, no remote server and no permissions for groups.
 - An approval protects against mistakes. It is no proof that a person gave it, see [the execution guide](docs/execution.md#approval).
 - The tests of the scientific pipeline have one known difference in a reference file. It is not hidden, and not resolved here.

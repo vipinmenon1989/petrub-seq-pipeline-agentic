@@ -2,11 +2,10 @@ Bootstrap: docker
 From: python@sha256:d29f48a31a8b408ed19272ca1e7b10ebae13b240a27e862d3d4217c528e2e0c3
 # This is python:3.11.15-slim-bookworm. A tag can be moved to another image; a digest cannot.
 
-# PROPOSED. This definition has not been built or tested. docs/container.md explains how to do both.
+# docs/container.md explains how to build and test the image, and what has been tested.
 
 %labels
     Description Python environment of the Perturb-seq pipeline, without the pipeline itself
-    Status proposed
 
 %files
     containers/requirements.lock /opt/requirements.lock
@@ -19,7 +18,7 @@ From: python@sha256:d29f48a31a8b408ed19272ca1e7b10ebae13b240a27e862d3d4217c528e2
 
 %test
     # numba and matplotlib need a folder that they can write to, and the image itself is read-only.
-    folder=$(mktemp -d)
+    folder=$(mktemp -d /tmp/test.XXXXXX)
     export NUMBA_CACHE_DIR="$folder" MPLCONFIGDIR="$folder"
     python -c "import anndata, gseapy, h5py, igraph, leidenalg, scanpy, skimage, statsmodels"
     result=$?

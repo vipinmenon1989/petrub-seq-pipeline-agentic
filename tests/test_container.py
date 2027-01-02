@@ -1,4 +1,4 @@
-"""The proposed image and its smoke test. The container program is simulated here and isolates nothing."""
+"""The definition of the image and its smoke test. The container program is simulated here and isolates nothing."""
 
 import json
 import re
@@ -29,7 +29,8 @@ def test_the_definition_installs_only_locked_packages_on_a_fixed_base():
     assert re.findall(r"pip install .*", DEFINITION) == [
         "pip install --no-cache-dir --only-binary :all: --require-hashes -r /opt/requirements.lock"
     ]
-    assert "apt-get" not in DEFINITION and "PROPOSED" in DEFINITION
+    assert "apt-get" not in DEFINITION
+    assert "mktemp -d /tmp/" in DEFINITION  # TMPDIR of the caller can name a folder that the image does not have
 
 
 def test_a_package_without_a_wheel_is_refused():
