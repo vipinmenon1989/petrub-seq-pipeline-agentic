@@ -29,7 +29,7 @@ Otherwise use the path of the researcher. `--export` never replaces a file, so c
 | Error code | What to do |
 |---|---|
 | `FILE_NOT_FOUND`, `FILE_NOT_READABLE` | Ask for the right path or for access. Do not try other files |
-| `MISSING_DEPENDENCY` | `h5py` is missing. Say so; install nothing unless the user asks. Planning still works with a request written by hand |
+| `MISSING_DEPENDENCY` | This `python` has no `h5py`. Try `.venv-mcp/bin/python` instead, if it exists. Otherwise say so; install nothing unless the user asks. Planning still works with a request written by hand |
 | `NOT_HDF5`, `NOT_ANNDATA`, `EXTERNAL_DATA` | Quote the message. Do not read the file with your own script instead |
 
 ## 2. Report

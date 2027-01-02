@@ -1,5 +1,6 @@
 """The instruction files for AI assistants: valid metadata, existing references, working commands."""
 
+import json
 import re
 import shlex
 from pathlib import Path
@@ -12,7 +13,7 @@ from perturbseq_agent import cli
 ROOT = Path(__file__).parents[1]
 NAMES = ("perturbseq-ask", "perturbseq-inspect", "perturbseq-plan", "perturbseq-preview", "perturbseq-run")
 SKILLS = [ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude") for name in NAMES]
-DOCUMENTS = [ROOT / "AGENTS.md", ROOT / "README.md", *SKILLS]
+DOCUMENTS = [ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "docs/usage.md", *SKILLS]
 
 
 def label(path):
@@ -42,6 +43,21 @@ def test_both_assistants_get_the_same_skill(name):
     shared, pointer = (ROOT / folder / "skills" / name / "SKILL.md" for folder in (".agents", ".claude"))
     assert metadata(shared) == metadata(pointer)
     assert f"](../../../.agents/skills/{name}/SKILL.md)" in pointer.read_text(encoding="utf-8")
+
+
+def test_every_client_example_starts_the_same_server():
+    """Clients differ in the format of their file, not in the command, the folders or the permissions."""
+    folder, starts = ROOT / "examples/mcp", []
+    for name in ("claude-code.mcp.json", "antigravity.mcp_config.json"):
+        server = json.loads((folder / name).read_text(encoding="utf-8"))["mcpServers"]["perturbseq"]
+        starts.append([server["command"], *server["args"], server["env"]["PYTHONPATH"]])
+    codex = (folder / "codex.config.toml").read_text(encoding="utf-8")
+    parts = (r"^command = (.+?)$", r"^args = \[(.+?)\]$", r"PYTHONPATH = (.+?) }")
+    starts.append(re.findall('"([^"]+)"', " ".join(re.search(p, codex, re.M | re.S)[1] for p in parts)))
+    for start in starts:
+        start[:] = [re.sub(r"\$\{\w+:-(.+)\}", r"\1", part).split("-agentic/")[-1] for part in start]
+    assert starts[0] == starts[1] == starts[2] and starts[0][0] == ".venv-mcp/bin/python"
+    assert "--execution" not in starts[0], "runs are enabled by the researcher, not by an example"
 
 
 def test_claude_imports_the_shared_instructions():

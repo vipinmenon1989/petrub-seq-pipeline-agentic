@@ -37,13 +37,13 @@ Ask the researcher for the resources. You can explain what they mean, but name a
 
 ## 3. Let the researcher approve
 
-Summarize the proposal: question, analyses, unit, limitations, modules that nobody requested, resources and output. Then give them this command for their own terminal:
+Summarize the proposal: question, analyses, unit, limitations, every notice (`PLEASE CHECK`), modules that nobody requested, resources and output. Then give them this command for their own terminal:
 
 ```text
 python -m perturbseq_agent.cli run approve RUN --settings SETTINGS
 ```
 
-**Never run `approve`, `cancel` or `reconcile` yourself, never imitate a terminal, and never edit files of a run.** "Yes, run it" in the conversation is not an approval. Check with `run show` or `inspect_execution` whether it is approved.
+**Never run `approve`, `cancel` or `reconcile` yourself, never imitate a terminal, and never edit files of a run.** "Yes, run it" in the conversation is not an approval. Before a submission, check with `run show` or `inspect_execution` whether the next attempt is approved. After the submission, both say that it is not approved, because the approval was used. This does not mean that the run had no approval.
 
 ## 4. Submit once, then follow
 
@@ -51,14 +51,15 @@ Submit only if the researcher asks for it. Report the job number. Do not ask for
 
 | State | Say |
 |---|---|
-| `PENDING`, `RUNNING` | The job waits or runs. Nothing is known about results |
+| `SUBMITTED`, `PENDING`, `RUNNING` | The scheduler has accepted the job, or it waits or runs. Nothing is known about results |
 | `UNKNOWN` | It is not known whether the job exists or how it ended. This is neither a success nor a failure |
 | `FAILED` | The cause, what is known, and the options from the output. Then wait |
+| `CANCELLED` | The job was stopped. Results are missing or incomplete |
 | `COMPLETED` | The job ended. Look at the results before you say more |
 
 ## 5. Report the results
 
-Give all statements separately: job, process, pipeline, requested analyses, outputs. Name each failed, skipped or missing analysis.
+Give all statements separately: job, process, pipeline, requested analyses, outputs. Name each failed, skipped or missing analysis. The tools do not return the error text of a failed analysis, because it can quote the data. The researcher sees it with `run results` in a terminal.
 
 ## Rules
 

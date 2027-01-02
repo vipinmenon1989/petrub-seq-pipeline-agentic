@@ -12,6 +12,7 @@
 # Your own client configuration. Examples are in examples/mcp/
 /.mcp.json
 /.codex/
+/.agents/mcp_config.json
 
 # Recorded conversations with AI assistants and their assessment
 /evals/records/
@@ -97,6 +98,7 @@ __pycache__/
 *.egg-info/
 /build/
 /dist/
+/release/
 .coverage
 /htmlcov/
 

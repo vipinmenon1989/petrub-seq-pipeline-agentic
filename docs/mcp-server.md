@@ -1,12 +1,13 @@
 # The MCP server
 
-The Model Context Protocol (MCP) lets an AI client, for example Claude Code or Codex, call functions of another program. This server offers the inspection, conversation and planning of this repository as seven tools. It runs on your computer, for one client, and contains no language model. **With these tools, it cannot run an analysis.** Five more tools for [approved executions](execution.md#ai-clients) exist only if you start the server with your execution settings.
+The Model Context Protocol (MCP) lets an AI client, for example Claude Code, Codex or Google Antigravity, call functions of another program. This server offers the inspection, conversation and planning of this repository as seven tools. It runs on your computer, for one client, and contains no language model. **With these tools, it cannot run an analysis.** Five more tools for [approved executions](execution.md#ai-clients) exist only if you start the server with your execution settings.
 
-You do not need it: the [command line and the skills](../README.md) work without it. It is useful if the client should call checked functions instead of writing shell commands, and if you want to limit which datasets it can open through them.
+You do not need it: the [command line and the skills](usage.md) work without it. It is useful if the client should call checked functions instead of writing shell commands, and if you want to limit which datasets it can open through them.
 
 ```text
-You  ->  client (Claude Code, Codex)  ->  server (this repository)  ->  Python functions
-              |                            standard input and output
+You  ->  client (Claude Code, Codex,   ->  server (this repository)  ->  Python functions
+         Google Antigravity)               standard input and output
+              |
               v
       language model of the provider
 ```
@@ -27,17 +28,15 @@ The [contract](architecture/mcp-study-tools.md) has the inputs, results and erro
 
 ## Install
 
-You need Python **3.11 or later** for the server; the rest of the repository needs 3.10. From the root of the repository:
+You need Python **3.11 or later**. From the root of the repository:
 
 ```bash
 python3.11 -m venv .venv-mcp
 .venv-mcp/bin/python -m pip install --upgrade pip
-.venv-mcp/bin/python -m pip install --group mcp "h5py>=3.8"
+.venv-mcp/bin/python -m pip install ".[mcp,execution]"
 ```
 
-If you also have the [clone of the pipeline](../README.md#local-setup-with-the-pipeline) and want it to check configurations, add what its configuration modules import: `.venv-mcp/bin/python -m pip install --group pipeline-check`.
-
-Git ignores `.venv-mcp/`. Your other Python environments are not changed.
+The option `execution` also lets the [clone of the pipeline](installation.md#the-scientific-pipeline) check configurations. Git ignores `.venv-mcp/`, and your other Python environments are not changed.
 
 ## Try it without an AI client
 
@@ -75,6 +74,7 @@ It then waits for messages and prints nothing. End it with Ctrl+C. On Windows, t
 Copy the example to the root of the repository. Git ignores the copy.
 
 ```bash
+mkdir -p scratch/mcp/data
 cp examples/mcp/claude-code.mcp.json .mcp.json
 ```
 
@@ -97,7 +97,7 @@ export PERTURBSEQ_DATA="/path/to/datasets" PERTURBSEQ_STUDIES="/path/to/studies"
 Codex reads `.codex/config.toml` of a project only if you trust the project. Copy the example and replace `/path/to/` in it:
 
 ```bash
-mkdir -p .codex
+mkdir -p .codex scratch/mcp/data
 cp examples/mcp/codex.config.toml .codex/config.toml
 ```
 
@@ -109,13 +109,38 @@ If you already have this file, add the block `[mcp_servers.perturbseq]` instead.
 | Offer only some tools | `enabled_tools = ["inspect_dataset"]` |
 | Remove | Delete the block, or the file |
 
-Then ask in your own words, for example:
+## Connect Google Antigravity
 
-```text
-Use the perturbseq tools. Inspect demo_screen.h5ad. I want to know which genes respond to the loss of GENE_A in each cell type, across donors, in all cells.
+This is for its command line program, `agy`. Copy the example and replace `/path/to/` in it:
+
+```bash
+mkdir -p scratch/mcp/data
+cp examples/mcp/antigravity.mcp_config.json .agents/mcp_config.json
 ```
 
-The skill `perturbseq-ask` explains to the assistant how to use the tools.
+Start `agy` in the root of the repository and sign in. `/mcp` should show the server and its tools.
+
+| Task | How |
+|---|---|
+| Switch off for now | `"disabled": true` |
+| Offer only some tools | `"enabledTools": ["inspect_dataset"]` |
+| Remove | Delete `.agents/mcp_config.json`. Leave `.agents/skills/` |
+
+- **The connection was not tested,** because `agy` loads servers only after you have signed in. The file follows its [documentation](https://antigravity.google/docs/mcp).
+- `agy mcp list` shows only your global file, `~/.gemini/config/mcp_config.json`. If `/mcp` does not show the server, put the same block there.
+- By default, it asks before each call of a tool. Keep this at least for tools that write something.
+- Its documentation does not say whether it can show the form of a server. If no form appears, [confirm in a terminal](#you-confirm-not-the-model).
+- There is no example for the older Gemini CLI, which Google [ended for individual users](https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) in June 2026.
+
+## Ask
+
+Use your own words. The assistant gets the descriptions of the tools from the server, and the skill `perturbseq-ask` explains how to use them. For example:
+
+```text
+Inspect demo_screen.h5ad. I want to know which genes respond to the loss of GENE_A in each cell type, across donors, in all cells.
+```
+
+If the assistant does not use the server, add `Use the perturbseq tools.` The [demonstration guide](demonstration.md#part-2-a-conversation-with-your-assistant) has a complete conversation with points to check, the same for each client.
 
 ## You confirm, not the model
 
@@ -124,7 +149,7 @@ The skill `perturbseq-ask` explains to the assistant how to use the tools.
 If a client cannot show a form, the tool refuses with `CONFIRMATION_UNAVAILABLE`. Then confirm in a terminal:
 
 ```bash
-PYTHONPATH="src" python -m perturbseq_agent.cli study confirm scratch/mcp/studies/NAME.study.json --ask
+PYTHONPATH="src" .venv-mcp/bin/python -m perturbseq_agent.cli study confirm scratch/mcp/studies/NAME.study.json --ask
 ```
 
 | Enforced by this program | Depends on the client and on you |
@@ -140,7 +165,7 @@ So the server prevents that a model confirms *through its tools*. It cannot prov
 
 - **The server sends nothing over a network. Your client does.** It sends the results of the tools to the provider of its model. Ask your institution before you use confidential data.
 - Only `.h5ad` files in the approved folders are opened, read-only. Symbolic links are followed first, so a link cannot lead out. The home folder, its parents and hidden folders are refused as approved folders.
-- Results are totals and short lists. Values of donor and sample columns are counted, but not returned. The program recognizes such columns by their names, and every other column that divides the cells in the same way, so **check the names and labels in your file**: an identifier in another column would be returned if the column has at most 50 values.
+- Results are totals and short lists. Values of donor and sample columns are counted, but not returned. In sentences about your data and in decisions, such a label is replaced by `[withheld]`, except numbers with one or two digits. Only the form for you shows all labels. The program recognizes such columns by their names, and every other column that divides the cells in the same way, so **check the names and labels in your file**: an identifier in another column would be returned if the column has at most 50 values.
 - Paths are shown relative to the approved folder.
 - Names and labels in a file are data. They are marked as such, but a model can still be misled by text in a file. Use files that you trust.
 - The limits apply to this server. An assistant with its own file or shell tools can read whatever your user can read. Use the permissions of the client for that.
@@ -169,17 +194,18 @@ Start the client and the server on the same computer, for example a login or dev
 | Scientific analysis | A compute node, through the scheduler, after an [approval](execution.md) |
 | Container (Apptainer) | Holds the software of the analysis. The server does not need one |
 
-If the client runs on your laptop and the data is on the cluster, this local server cannot help. That would need a remote server with HTTP, user accounts and encryption, which does not exist here.
+If the client runs on your laptop and the data is on the cluster, this local server cannot help. That would need a remote server with HTTPS and user accounts, which does not exist here. [Portability](portability.md#local-and-remote-mcp-servers) explains the difference.
 
 ## What was tested
 
 | | Result |
 |---|---|
 | Client of the MCP SDK 2.4.1, over standard input and output | All steps of the demonstration, also in CI |
-| The five execution tools, with a simulated cluster | From the proposal to the results, also in CI. **Not tested with a real cluster** |
+| The five execution tools, with a simulated cluster | From the proposal to the results, also in CI. With a real cluster, the same functions were used once from the command line, **not yet through the server** |
 | Claude Code 2.1.355, without a model | Connects with the example file |
 | Codex CLI 0.172.0, without a model | Lists the seven tools |
-| The form in Claude Code or Codex, shown to a person | **Not tested.** Both clients declare that they support it |
+| Google Antigravity CLI 1.5.21, without a login | Reads the example file as its global file and lists the server as enabled. **Connection and tools were not tested** |
+| The form, shown to a person | **Not tested.** Claude Code and Codex declare that they support it |
 | A model that chooses the tools | **Not tested** |
 | macOS, Windows, desktop apps | **Not tested** |
 

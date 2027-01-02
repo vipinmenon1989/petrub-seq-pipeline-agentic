@@ -51,7 +51,7 @@ def _input_requirement(dataset: DatasetMetadata) -> Optional[str]:
         return None
     return (
         f"Input data: {dataset.source} also holds {dataset.n_excluded:,} cells outside the population "
-        f"{dataset.population!r}. Create a file with only this population, inspect it and plan again."
+        f"({dataset.population}). Create a file with only this population, inspect it and plan again."
     )
 
 

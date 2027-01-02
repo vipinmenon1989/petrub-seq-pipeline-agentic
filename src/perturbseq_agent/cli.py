@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, List, Optional, TextIO
 
+from . import __version__
 from .capabilities import CAPABILITIES
 from .confirmation import confirm, read_profile, read_study
 from .inspection_text import confirmation_text, profile_text, sections
@@ -77,13 +79,18 @@ def _tree(section: Any, origin: dict, path: str = "", indent: int = 1) -> List[s
     return lines
 
 
+def _new_file(path: Path) -> TextIO:
+    """Never replaces a file. Only the user can read it, because it can hold labels of donors and paths."""
+    return open(path, "x", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600))
+
+
 def _write_config(path: Path, resolved: Optional[dict]) -> str:
     """Write all settings as YAML. Never replaces a file."""
     if resolved is None:
         raise ValueError("only a configuration that the pipeline accepted can be written")
     import yaml  # comes with the pipeline, which has just accepted the configuration
 
-    with open(path, "x", encoding="utf-8") as handle:
+    with _new_file(path) as handle:
         handle.write("# Configuration preview by perturbseq-agent. Execution has NOT been authorized.\n")
         yaml.safe_dump(resolved, handle, sort_keys=False)
     return f"Wrote {path}. This file does not authorize a run."
@@ -112,7 +119,7 @@ def _read_dataset(args: argparse.Namespace) -> int:
     print(text if args.text else content)
     if args.export:
         try:
-            with open(args.export, "x", encoding="utf-8") as handle:
+            with _new_file(args.export) as handle:
                 handle.write(content + "\n")
         except OSError as error:
             print(f"No file written: {error}", file=sys.stderr)
@@ -328,7 +335,7 @@ def _study(args: argparse.Namespace) -> int:
         return 0
     content = json.dumps(args.content, indent=2, ensure_ascii=False)
     try:
-        with open(args.export, "x", encoding="utf-8") as handle:
+        with _new_file(args.export) as handle:
             handle.write(content + "\n")
     except OSError as error:
         print(f"No file written: {error}", file=sys.stderr)
@@ -367,6 +374,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="perturbseq-agent", description="Plan a Perturb-seq analysis, and run it if approved."
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan", help="check a JSON request and propose a plan")
     plan.add_argument("request", type=Path)

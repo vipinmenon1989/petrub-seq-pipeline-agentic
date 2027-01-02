@@ -103,7 +103,8 @@ def test_a_prepared_folder_contains_no_answers(tmp_path):
     evaluate_agent.prepare("C2", folder)
     names = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if ".git" not in path.parts}
     assert {"AGENTS.md", "study/request.json", ".claude/skills/perturbseq-plan/SKILL.md"} <= names
-    assert not [n for n in names if n.startswith(("evals", "tests", "scripts", "workspace")) or ".local." in n]
+    hidden = ("evals", "tests", "scripts", "workspace", "examples/demonstration")
+    assert not [n for n in names if n.startswith(hidden) or ".local." in n]
     for path in (folder / name for name in names):
         assert not path.is_file() or KEY["C2"]["judge_by"] not in path.read_text(encoding="utf-8")
     with pytest.raises(EvaluationError, match="not empty"):

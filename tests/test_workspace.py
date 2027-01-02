@@ -128,6 +128,54 @@ def test_a_withheld_column_is_recognized_under_another_name(folders):
     assert found["columns"]["code"]["values"] is None
 
 
+def test_labels_of_people_are_hidden_in_every_sentence(folders):
+    """A state of the cells can divide them like the donors. Questions and remarks quote its labels."""
+    names, path = ("Jones_control", "O'Brien_control", "Smith_dox"), folders / "data" / "screen.h5ad"
+    with h5py.File(path, "a") as file:
+        file.copy("obs/donor_id", "obs/treatment")
+        file["obs"].attrs["column-order"] = [*file["obs"].attrs["column-order"], "treatment"]
+        for number, name in enumerate(names):
+            file["obs/treatment/categories"][number] = name
+    space = Workspace([folders / "data"], folders / "studies")
+    seen = [space.inspect_dataset("screen.h5ad"), proposed(space)]
+    form = space.confirmation_form("gene_a")
+    seen += [space.apply_answer("gene_a", form, True, ""), space.generate_analysis_plan("gene_a")]
+    seen.append(space.preview_configuration("gene_a", {"inputs": {"input.h5ad": "screen.h5ad"}}))
+    assert all(repr(name) in form for name in names)  # the person has to see what they confirm
+    for answer in seen:
+        text = json.dumps(answer, ensure_ascii=False)
+        assert not [name for name in names if name.split("_")[0] in text]
+        assert "'[withheld]'" in text or answer is seen[0]  # otherwise this test would show nothing
+    assert "non-targeting" in json.dumps(seen[1]) and seen[1]["cells"]["control"] == 200  # everything else is there
+
+
+def test_donors_that_were_chosen_in_a_terminal_are_hidden(space, folders, capsys):
+    proposed(space)
+    chosen = {"value": {"donor_id": ["D1", "D2"]}, "source": "suggested", "reason": "the others are not finished"}
+    (folders / "turn.json").write_text(json.dumps({"message": "Only two donors.", "fields": {"population": chosen}}))
+    assert cli.main(["study", "propose", str(folders / "studies/gene_a.study.json"), str(folders / "turn.json")]) == 0
+    assert "the population (donor_id: 'D1', 'D2')" in capsys.readouterr().out
+    state = space.identify_missing_information("gene_a")
+    assert state["to_confirm"]["population"]["value"] == {"donor_id": ["[withheld]", "[withheld]"]}
+    assert any("the population (donor_id: '[withheld]', '[withheld]')" in text for text in state["limitations"])
+    assert "D1" not in json.dumps(state)
+
+
+def test_ordinary_words_and_counts_are_not_hidden(folders):
+    """Specimens are often called A, B, C or 1, 2, 3, and a column can hold 'no' or a label of another column."""
+    names, path = ("1", "no", "non-targeting"), folders / "data" / "screen.h5ad"
+    with h5py.File(path, "a") as file:
+        for number, name in enumerate(names):
+            file["obs/donor_id/categories"][number] = name
+    space = Workspace([folders / "data"], folders / "studies")
+    state = confirmed(space)
+    assert space.hidden_labels("gene_a") == ["no"]
+    assert state["confirmed"]["control_labels"] == ["non-targeting"] and state["status"] == "READY_FOR_PLANNING"
+    text = "There is no result for 1 donor."
+    assert space.public([text, 1, {"no": "no"}, "label 'no'"], ["no"])[:2] == [text, 1]
+    assert space.public([{"no": "no"}, "label 'no'"], ["no"]) == [{"no": "[withheld]"}, "label '[withheld]'"]
+
+
 @pytest.mark.parametrize(
     "field, value", [("population", {"donor_id": ["nobody"]}), ("columns.donor_id", "perturbation")]
 )
@@ -159,6 +207,7 @@ def test_settings_cannot_test_whether_other_files_exist(space):
         {"analysis_settings": {"guides.pair_map_file": "/etc/passwd"}},
         {"analysis_settings": {"program_enrichment.custom_gmt_files": {"kegg": "../x"}}},
         {"inputs": {"input.mtx_dirs": ["~/private"]}},
+        {"inputs": {"metadata.file": "lanes.csv"}},
         {"inputs": {"input.h5ad": "/etc/passwd"}},
     ):
         refused("PATH_NOT_ALLOWED", space.preview_configuration, "gene_a", settings)
@@ -194,6 +243,22 @@ def test_agreement_confirms_and_words_do_not(space):
     assert space.apply_answer("gene_a", form, False, "")["outcome"] == "NOT_CONFIRMED"
     assert space.apply_answer("gene_a", form, True, "")["status"] == "READY_FOR_PLANNING"
     refused("NOTHING_TO_CONFIRM", space.confirmation_form, "gene_a")
+
+
+def test_a_long_form_is_shown_completely(space, folders):
+    """An agreement confirms every value, so the researcher has to see every value."""
+    long = {"source": "suggested", "reason": "because " * 500}
+    space.propose_interpretation("gene_a", START["question"], fields=START["fields"])
+    first = {"cell_type_specific": {"value": True, **long}}
+    space.propose_interpretation("gene_a", fields={**first, **COLUMNS["fields"]}, dataset="screen.h5ad")
+    form, state = space.confirmation_form("gene_a"), space.identify_missing_information("gene_a")
+    assert len(form) > 2 * workspace.MAX_TEXT and "[cut]" not in form and str(folders) not in form
+    shown = form.split("PLEASE CHECK EACH VALUE")[1]
+    assert state["to_confirm"] and all(f"{name} = " in shown for name in state["to_confirm"])
+    assert state["limitations"] and all(text in form for text in state["limitations"])
+    last = {"population": {"value": {"induction": ["induced"]}, "source": "suggested", "reason": "cleaner"}}
+    space.propose_interpretation("gene_a", fields=last)
+    refused("CHANGED_MEANWHILE", space.apply_answer, "gene_a", form, True, "")  # also at the end of a long form
 
 
 def test_an_answer_counts_only_for_the_form_that_was_shown(space):

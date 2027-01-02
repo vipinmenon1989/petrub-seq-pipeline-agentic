@@ -56,7 +56,7 @@ Then report:
 
 ## If the pipeline is not available
 
-- `NOT_CHECKED` with "cannot be imported": the clone or its environment is missing. Say that the configuration is **not validated**. Everything else in the preview is still useful. The [README](../../../README.md#local-setup-with-the-pipeline) has the setup. Install nothing unless the user asks.
+- `NOT_CHECKED` with "cannot be imported": the clone or its environment is missing. Say that the configuration is **not validated**. Everything else in the preview is still useful. The [installation guide](../../../docs/installation.md#the-scientific-pipeline) has the setup. Install nothing unless the user asks.
 - "does not know the sections": Python found another version of the pipeline. Compare the line `Checked with:` with the folder `workspace/perturbseq-pipeline/src`, and check `PYTHONPATH`. Do not remove sections from the request.
 
 Known gap: input given under the pipeline section `samples` is not recognized and is reported as missing.

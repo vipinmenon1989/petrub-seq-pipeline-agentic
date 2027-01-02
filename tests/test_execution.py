@@ -1,12 +1,15 @@
 """Proposal, approval, submission, states and results, on a simulated cluster. See scripts/simulated_hpc.py."""
 
+import functools
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import execution_demo
+import h5py
 import pytest
 from simulated_hpc import RESOURCES, STUDY, SimulatedCluster, approve, confirm_study, pipeline_repository, runtime
 
@@ -107,6 +110,14 @@ def test_a_proposal_names_everything_that_determines_the_run(runs, cluster):
     for part in (proposal["question"][:40], "donor_id", "LIMITATIONS", str(cluster.image), "memory gb: 16"):
         assert part in text
     assert cluster.data["calls"] == []  # preparing asks nobody
+
+
+def test_another_pipeline_commit_than_the_tested_one_is_named(runs, cluster, monkeypatch):
+    """The stand-in for the pipeline has a commit of its own."""
+    text = proposal_text(runs.show(prepared(runs))).split("PLEASE CHECK")[1]
+    assert "not the one that this program was tested with" in text and "confirmed experimental unit" in text
+    monkeypatch.setattr(execution, "TESTED_PIPELINE", cluster.settings["pipeline"]["commit"])
+    assert "was tested with" not in proposal_text(runs.show(prepared(runs, "the_tested_one")))
 
 
 def test_the_same_proposal_is_not_written_twice(runs):
@@ -233,6 +244,22 @@ def test_every_change_after_the_approval_ends_it(what, runs, cluster):
     assert cluster.calls("sbatch") == 0
     if expected == "CHANGED_AFTER_PROPOSAL":
         assert runs.show(run)["state"] == "AWAITING_APPROVAL" and runs.show(run)["approval"] is None
+
+
+def test_another_installation_of_the_same_version_ends_an_approval(runs, cluster, tmp_path, monkeypatch):
+    """An installed package has no commit. Its code has to count, because it writes the job script."""
+    package = tmp_path / "installed" / "perturbseq_agent"
+    shutil.copytree(Path(execution.__file__).parent, package, ignore=shutil.ignore_patterns("__pycache__"))
+    identity = functools.lru_cache(execution._agent_identity.__wrapped__)
+    monkeypatch.setattr(execution, "__file__", str(package / "execution.py"))
+    monkeypatch.setattr(execution, "_agent_identity", identity)
+    run = approved(runs)
+    agent = runs.show(run)["proposal"]["agent"]
+    assert agent["commit"] is None and agent["code_sha256"] in proposal_text(runs.show(run))
+    _edit(package / "launch.py", "#SBATCH --no-requeue", "#SBATCH --requeue")
+    identity.cache_clear()
+    refused("CHANGED_AFTER_PROPOSAL", runs.submit, run)
+    assert cluster.calls("sbatch") == 0
 
 
 def test_an_edited_manifest_or_approval_is_refused(runs):
@@ -478,7 +505,23 @@ def test_results_name_versions_and_interpret_nothing(runs, cluster):
     assert found["provenance"]["pipeline_commit"] == cluster.settings["pipeline"]["commit"]
     assert found["statements"]["scientific_findings"] == "NOT INTERPRETED"
     assert "report.html" in results_text(found)
-    assert json.loads((runs.runs / run / "attempts/1/results.json").read_text()) == found
+    saved = json.loads((runs.runs / run / "attempts/1/results.json").read_text())
+    assert {**saved, "files_not_shown": 0} == found
+
+
+def test_the_saved_list_of_files_is_complete(runs, cluster, monkeypatch):
+    run = submitted(runs)
+    cluster.finish()
+    runs.status(run)
+    figures = Path(runs.results(run)["location"]) / "figures"
+    figures.mkdir(exist_ok=True)
+    (figures / "one_gene.png").write_bytes(b"figure")
+    monkeypatch.setattr(execution, "MAX_FILES", 3)
+    found = runs.results(run)
+    saved = json.loads((runs.runs / run / "attempts/1/results.json").read_text())["files"]
+    assert len(found["files"]) == 3 and len(saved) == 3 + found["files_not_shown"]
+    assert "figures/one_gene.png" in [file["name"] for file in saved]
+    assert not any(file["name"].startswith("figures/") for file in found["files"])
 
 
 def test_transitions_and_documented_codes():
@@ -557,14 +600,42 @@ def test_an_assistant_sees_no_folders_accounts_or_labels(runs, cluster):
     cluster.mode("normal")
     approve(runs, run)
     answers = [shown, refusal, view.inspect(run), view.submit(run)]
+    cluster._change(reason="ReqNodeNotAvail, UnavailableNodes:secret-node")
+    answers.append(view.status(run))
+    assert answers[-1]["attempt"]["scheduler"]["reason"] == "ReqNodeNotAvail"
+    assert "secret-node" in runs.status(run)["attempt"]["scheduler"]["reason"]
     cluster.finish()
     answers += [view.status(run), view.results(run)]
     text = json.dumps(answers)
-    for private in (str(cluster.folder), "nobody", '"simulated"', "Requested node configuration"):
+    for private in (str(cluster.folder), "nobody", '"simulated"', "Requested node configuration", "secret-node"):
         assert private not in text
     assert not re.search(r"\bD[123]\b", text)
     assert answers[-1]["location"].startswith("demo/") and answers[0]["input"]["path"] == "screen.h5ad"
     assert not hasattr(view, "approve") and not hasattr(view, "cancel")
+
+
+def test_an_assistant_can_follow_a_run_whose_donors_are_numbers(cluster):
+    with h5py.File(cluster.dataset, "a") as file:
+        for number in range(3):
+            file["obs/donor_id/categories"][number] = str(number + 1)
+    runs = cluster.executions()
+    confirm_study(runs)
+    view = AssistantView(runs)
+    run = view.prepare(STUDY, runtime("demo"), {**RESOURCES, "cpus": 2})["run"]
+    assert view.inspect(run)["resources"]["cpus"] == 2
+    approve(runs, run)
+    assert view.submit(run)["state"] == "SUBMITTED"
+    cluster.finish()
+    assert view.status(run)["state"] == "COMPLETED" and view.results(run)["attempt"] == 1
+
+
+def test_an_error_text_of_the_pipeline_stays_with_the_researcher(runs, cluster):
+    run = submitted(runs, "incomplete")
+    cluster.finish()
+    runs.status(run)
+    assert "SIMULATED failure" in results_text(runs.results(run))
+    shown = AssistantView(runs).results(run)
+    assert "SIMULATED failure" not in json.dumps(shown) and "in a terminal" in json.dumps(shown["analyses"])
 
 
 def command(*arguments):

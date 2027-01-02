@@ -1,0 +1,52 @@
+{
+  "question": "Which genes respond to the loss of GENE_A in each cell type, and does the response recur across donors?",
+  "fields": {
+    "objective": {
+      "value": "Find genes that respond to the loss of GENE_A in each cell type and recur across donors.",
+      "source": "suggested",
+      "reason": "the question in one sentence"
+    },
+    "perturbation": {"value": "GENE_A", "source": "stated", "quote": "loss of GENE_A"},
+    "cell_type_specific": {"value": true, "source": "stated", "quote": "in each cell type"},
+    "replication_across": {"value": "donor", "source": "stated", "quote": "across donors"},
+    "requested_analysis": {
+      "value": "replicate_pseudobulk",
+      "source": "suggested",
+      "reason": "the question is whether the response recurs across donors"
+    },
+    "comparison_population": {
+      "value": "all cells of the file",
+      "source": "suggested",
+      "reason": "the question names no other cells"
+    },
+    "control_population": {
+      "value": "non_targeting",
+      "source": "suggested",
+      "reason": "300 cells have the label 'non-targeting'"
+    },
+    "control_labels": {
+      "value": ["non-targeting"],
+      "source": "suggested",
+      "reason": "the only label that looks like a control"
+    },
+    "columns.target_gene": {"value": "perturbation", "source": "suggested", "reason": "gene names and a control"},
+    "columns.cell_type": {"value": "cell_type", "source": "suggested", "reason": "complete, unlike cell_type_old"},
+    "columns.donor_id": {"value": "donor", "source": "suggested", "reason": "its name and three values"},
+    "columns.lane_id": {"value": "lane", "source": "suggested", "reason": "its name; each lane belongs to one donor"},
+    "experimental_unit": {
+      "value": "donor_id",
+      "source": "suggested",
+      "reason": "the question asks for recurrence across donors, and two lanes of a donor are one donor"
+    },
+    "raw_counts": {
+      "value": "layers/counts",
+      "source": "suggested",
+      "reason": "whole numbers in the sample, in contrast to X"
+    },
+    "population": {
+      "value": "all_cells",
+      "source": "suggested",
+      "reason": "no restriction was stated; 90 of the 900 cells are uninduced"
+    }
+  }
+}

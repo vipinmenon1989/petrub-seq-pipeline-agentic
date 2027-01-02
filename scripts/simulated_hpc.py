@@ -67,7 +67,8 @@ if program == "sbatch":
         leave(1, error="sbatch: error: Batch job submission failed: Socket timed out on send/recv operation\\n")
     leave(text=number + "\\n")
 if program == "squeue":
-    rows = [f"{{j['id']}}|{{j['name']}}|{{j['state']}}|None" for j in jobs if j["state"] in ("PENDING", "RUNNING")]
+    waiting = [j for j in jobs if j["state"] in ("PENDING", "RUNNING")]
+    rows = [f"{{j['id']}}|{{j['name']}}|{{j['state']}}|{{j.get('reason', 'None')}}" for j in waiting]
     if option("--jobs") and not rows:
         leave(1, error="slurm_load_jobs error: Invalid job id specified\\n")
     leave(text="".join(row + "\\n" for row in rows))
@@ -116,6 +117,7 @@ import json
 DEFAULTS = {"run": {"name": "run", "outdir": "results", "seed": 0}, "compute": {"n_jobs": 1}}
 DEFAULTS.update(input={"h5ad": None, "mtx_dirs": None}, enrichment={"enabled": True}, perturbation={"fdr": 1e-05})
 DEFAULTS.update({name: {} for name in ("metadata", "guides", "qc", "cell_type", "replicate", "organoid")})
+DEFAULTS["meta_analysis"] = {}
 
 
 class Config:
@@ -155,6 +157,8 @@ import sys
 from .config import Config
 from .run_manifest import OPTIONAL_MODULES, STAGES
 
+if "--help" in sys.argv:
+    sys.exit(print("SIMULATED PIPELINE"))
 options = dict(zip(sys.argv[2::2], sys.argv[3::2]))
 config, out = Config.from_yaml(options["--config"]).to_dict(), pathlib.Path(options["--outdir"])
 name = config["run"]["name"]

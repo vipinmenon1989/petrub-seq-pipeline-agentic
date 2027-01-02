@@ -1,21 +1,39 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"] # the first version that accepts the license as a plain name
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "perturbseq-agent"
 dynamic = ["version"]
-description = "Plans Perturb-seq analyses for an existing scientific pipeline; prototype, planning only"
+description = "Plans Perturb-seq analyses with the researcher, and runs approved ones on a SLURM cluster"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["Perturb-seq", "single-cell", "CRISPR", "SLURM", "Model Context Protocol"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 dependencies = []
 
-# Only for the commands that read .h5ad files: inspect and confirm
+[project.urls]
+Documentation = "https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic#documentation"
+Source = "https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic"
+Changelog = "https://github.com/vipinmenon1989/petrub-seq-pipeline-agentic/blob/main/CHANGELOG.md"
+
+# Planning needs no other package. docs/installation.md explains which of these you need.
 [project.optional-dependencies]
+# For the commands that read .h5ad files: inspect and confirm
 inspect = ["h5py>=3.8"]
 # The MCP server. The official SDK needs Python 3.11; its version 3 may change the interface.
 mcp = ["mcp>=2.4,<3", "h5py>=3.8"]
+# To check a configuration with the pipeline, and to prepare runs. This is what the configuration modules of the
+# pipeline import; the analysis itself runs in the container. Keep it equal to the group 'pipeline-check' below.
+execution = ["h5py>=3.8", "numpy>=1.24", "pandas>=2.0,<3", "PyYAML>=6.0"]
 
 [project.scripts]
 perturbseq-agent = "perturbseq_agent.cli:main"
