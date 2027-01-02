@@ -2,7 +2,7 @@
 
 This page explains how a confirmed study becomes a job of SLURM, and how its results are recorded. Nothing starts without your approval of the exact execution.
 
-> **State.** Implemented, and tested on Linux with a **simulated** scheduler, container program and pipeline. On a real cluster, the image was built and tested with the mounts and options of a run, and one synthetic analysis ran in it without this program. **No job has been submitted by this program on a real cluster yet.** See [what is missing](#before-the-first-real-run).
+> **State.** Implemented, and tested on Linux with a **simulated** scheduler, container program and pipeline. Used **once on a real cluster**, on 1 January 2027: a small synthetic analysis was approved in a terminal, submitted by this program and followed to its normal end. Its tables were identical to those of a run without this program. Failed, cancelled, waiting and lost jobs were only simulated. See [what to do before your first run](#before-the-first-real-run).
 
 Planning does not need any of this. For runs, [install](installation.md) the option `execution`, and get the pipeline and the [image](container.md).
 
@@ -44,7 +44,7 @@ Copy [`examples/execution/settings.json`](../examples/execution/settings.json) t
 
 | Group | Content |
 |---|---|
-| `folders` | `data`: datasets, only read. `studies`: study records. `runs`: manifests, states and logs. `outputs`: results. All are separate; `runs` and `outputs` must be visible on the compute nodes at the same path |
+| `folders` | `data`: datasets, only read. `studies`: study records. `runs`: manifests, states and logs. `outputs`: results. All are separate. The compute nodes must see `data`, `runs`, `outputs`, the image and the program `apptainer` at the same path |
 | `pipeline` | Folder of the clone, and the complete commit from the [installation page](installation.md#the-scientific-pipeline) |
 | `environment` | An Apptainer image, or an existing Python |
 | `limits` | The largest request that is accepted |
@@ -86,7 +86,7 @@ perturbseq-agent run results RUN --settings SETTINGS
 
 Confirming a study is an agreement about the biology. Approving a run is an agreement to compute exactly this, here and now. They are separate.
 
-**An approval belongs to the checksum of one proposal and to one attempt.** The proposal contains the decisions, the complete configuration, the checksum of the dataset and of the image, the commit of the pipeline, the version and the code of this program, the resources, the scheduler options and the output folder. `submit` builds the proposal again from the present files. If anything in it differs, the approval ends and the run is not submitted. If it cannot be built at this moment, for example because the image is missing or a limit was lowered, the run is not submitted either, but the approval stays. A job can wait for days, so the job itself compares dataset, configuration and image once more.
+**An approval belongs to the checksum of one proposal and to one attempt.** The proposal contains the decisions, the complete configuration, the checksum of the dataset and of the image, the commit of the pipeline, the version and the code of this program, the resources, the scheduler options and the output folder. `submit` builds the proposal again from the present files. If anything in it differs, the approval ends and the run is not submitted. If it cannot be built at this moment, for example because the image is missing or a limit was lowered, the run is not submitted either, but the approval stays. A job can wait for days, so the job itself compares dataset, configuration and image once more. It does not compare the source of the pipeline again: this copy is taken from the approved commit when you submit.
 
 | Enforced | Not enforced |
 |---|---|
@@ -108,7 +108,7 @@ The approval is used up by the submission, also if the job fails. Otherwise one 
 | Shows | The content is the same | No difference was found. **This does not prove that the complete file is the same** |
 | `method` in the manifest | `sha256 of the whole file` | `sampled: sha256 of 64 blocks, with size and time, not of the whole file` |
 
-A change between the blocks is noticed only if it also changes the size or the time of the file. The proposal, the tool `inspect_execution` and the results name the method. If you need the proof for a large file, calculate its checksum with `sha256sum` and keep it with the run.
+A change between the blocks is noticed only if it also changes the size or the time of the file. The proposal, the tool `inspect_execution` and the results name the method. If you need the proof for a large file, calculate its checksum with `sha256sum` and keep it with the run. At the end of a job, only the size and the time of the dataset are compared again, for files of any size.
 
 ## States
 
@@ -133,7 +133,7 @@ stateDiagram-v2
     COMPLETED --> [*]
 ```
 
-A job can also go from `SUBMITTED` or `PENDING` directly to an end, and from `UNKNOWN` to every state that the scheduler reports.
+A job can also go from `SUBMITTED` directly to `RUNNING`, from `SUBMITTED` or `PENDING` directly to an end, and from `UNKNOWN` to every state that the scheduler reports. A state is recorded when you ask for it, so a short one can be missing.
 
 - **No duplicates.** `SUBMITTING` is written down before `sbatch` is called. If the answer is lost, the job is searched by its unique name. Until this is clear, another submission is refused.
 - **No answer is not a result.** If the scheduler is unavailable, the last state stays and is marked as not current. If there is no record of a job, the state is `UNKNOWN`, never `COMPLETED`.
@@ -144,13 +144,16 @@ A job can also go from `SUBMITTED` or `PENDING` directly to an end, and from `UN
 | File | Content |
 |---|---|
 | `RUN/manifest.json` | The proposal. Written once |
-| `RUN/state.json` | Approval, attempts, present state, history |
-| `RUN/attempts/N/job/` | Job script, configuration, and the source of the pipeline at the approved commit |
-| `RUN/attempts/N/log/` | `slurm.out`, `slurm.err`, start and end |
-| `RUN/attempts/N/results.json` | The inventory |
+| `RUN/state.json` | Approval, attempts, present state, history. A used approval is stored with its attempt |
+| `RUN/attempts/N/job/` | Job script, configuration, the source of the pipeline at the approved commit, and the program that compares the files inside the job |
+| `RUN/attempts/N/log/` | `slurm.out`, `slurm.err`, start and end. Not every line in `slurm.err` is an error |
+| `RUN/attempts/N/tmp/` | Temporary files of the job. They stay there |
+| `RUN/attempts/N/results.json` | The inventory. Written again each time you ask for the results |
 | `OUTPUT/RUN-N/` | Output of the pipeline |
 
-They contain your question and paths, so keep them private. Files of a job, also the results, can be read by your user only. Change the rights of the results yourself if a group needs them.
+They contain your question and paths, so keep them private. Files of a job, also the results, can be read by your user only. Change the rights of the results yourself if a group needs them. Other users can still see the names of the results if they may open your `outputs` folder. With the default settings of SLURM, they can also see the name and the folder of your jobs.
+
+**Before you pass results on, look for private paths.** The report, the logs, some tables and the archive `*_results.tar.gz` contain the complete paths of your folders.
 
 ## Failures
 
@@ -181,6 +184,10 @@ Nothing is repeated, enlarged, changed or deleted automatically. `status` says w
 
 The pipeline continues after some failed stages. **A completed job can therefore have a failed or skipped analysis, and this is not evidence of no effect.**
 
+**Also read the log of the pipeline,** `OUTPUT/RUN-N/logs/run.log`. `results` lists only the warnings that the pipeline puts into its record. Others are only in the log, for example that no mitochondrial genes were found, so that the filter for them has no effect. The log can also name lanes as `Experimental unit` in the analysis of cell types. There they are only used to count cells. The replicate analysis uses the unit that you confirmed, and the log names it too.
+
+**Read `report.html`, not `report.md`.** In the tested version of the pipeline, some links to figures in `report.md` are broken, in our run 12 of 30. `report.html` shows all 32 figures.
+
 ## Apptainer
 
 The [container page](container.md) explains how to build, test and identify the image. It was built and tested on one cluster. The image holds the Python packages, not the pipeline: each job gets the source of the approved commit.
@@ -195,8 +202,10 @@ The job uses `--containall --no-home --cleanenv` and mounts five places: the dat
 | All settings of the pipeline, also its defaults and the random seed | `manifest.json`, `job/config.yaml` |
 | Checksum of the dataset and of the image | `manifest.json`; compared again by the job |
 | Commit of the pipeline. Version, commit and code checksum of this program | `manifest.json`; the source of the pipeline itself is in `job/pipeline/` |
-| Resources, job number, times, memory, exit code | `manifest.json`, `state.json`, `results.json` |
+| Resources, job number, times, memory (`K` is 1,024 bytes), exit code | `manifest.json`, `state.json`, `results.json` |
 | Every output file with its size | `results.json`; `results` shows at most 200 of them, figures last |
+
+**Keep the folder of the run together with the results.** The report of the pipeline does not name the commit. It says `not a git checkout`, because the job gets the source without Git. The name of the compute node is only in the results, in `logs/run_manifest.json`.
 
 To repeat a run, prepare it again with another output folder and compare both outputs:
 
@@ -219,7 +228,7 @@ The server then uses the folders `data` and `studies` of the settings. It does n
 | Tool | What it does |
 |---|---|
 | `prepare_execution` | Writes a proposal from `study`, `runtime` and `resources` |
-| `inspect_execution` | Shows it, and whether it is approved |
+| `inspect_execution` | Shows it, and whether the next attempt is approved |
 | `submit_approved_execution` | Submits one approved attempt |
 | `get_execution_status` | Asks the scheduler once |
 | `list_execution_results` | Lists the inventory |
@@ -265,7 +274,7 @@ The [codes of a study](architecture/mcp-study-tools.md#errors) can also occur.
 
 1. Ask your institution for partition, account and limits, and whether containers and AI clients are allowed.
 2. [Build the image](container.md), write your settings, and run `scripts/check_container.py`.
-3. Make the [demonstration](demonstration.md#part-3-one-run-with-and-without-the-agent): one small synthetic run with this program and one without it. Only this shows that the folders, the image and `flock` work on your compute nodes.
+3. Make the [demonstration](demonstration.md#part-3-one-run-with-and-without-the-agent): one small synthetic run with this program and one without it. Only this shows that the folders and the image work on your compute nodes, and that the folder `runs` accepts locks (`flock`) where you type the commands. The locks prevent two submissions at the same time. The demonstration does not try two commands at once, so submit a run from one computer only.
 
 Before you use it for a real study, also [run the complete tests of the pipeline](container.md#run-the-tests-of-the-pipeline) in the image, and resolve the open scientific questions of the pipeline version that you use.
 
@@ -278,4 +287,6 @@ Before you use it for a real study, also [run the complete tests of the pipeline
 - No continuation of a stopped calculation.
 - Only one `.h5ad` file as input.
 - Results are listed, not read or interpreted.
-- Nothing is cleaned up. Old runs, logs and results stay until you delete them.
+- Times have two forms. This program writes UTC, with an offset. `started`, `finished` and usually `ended` come from the scheduler, in the local time of the cluster and without an offset. The identifier of a run also has the local time. The history says when this program noticed a state, not when it began.
+- `run show` describes the next attempt. After a submission it therefore says `this attempt is not approved`, also for an approved run that has ended. The approval that was used is in `state.json`.
+- Nothing is cleaned up. Old runs, logs, temporary files and results stay until you delete them.

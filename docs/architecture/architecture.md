@@ -11,7 +11,7 @@ This page describes the program. It records the interpretation of a question, in
 | Deterministic validation and planning | |
 | Configuration preview, checked by the pipeline | |
 | Study record that can be resumed; planning states up to `AWAITING_APPROVAL` | |
-| [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster only | Test on a real cluster |
+| [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster, and once on a real one | Larger data, GPUs, other clusters |
 | Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) for these and other clients | [Remote server](../portability.md#local-and-remote-mcp-servers) for several users |
 
 The program contains no language model. An assistant can use it through skills ([section 6](#6-use-through-an-ai-assistant)) or through the MCP server ([section 7](#7-the-mcp-server)), but the checks and refusals of the code do not depend on a model.
@@ -403,7 +403,7 @@ sequenceDiagram
 | No orchestrator with its own plan | The model of the client chooses the tool. The state of the study decides whether the step is possible, and each result names the next one |
 | The form is written by the server | A model can describe a proposal wrongly. The researcher confirms the text of the program, not that of the model |
 
-**On a cluster** these are four different things. The server is a small program next to the client, on a login or development node. SLURM distributes long calculations to compute nodes. Apptainer packs the software for such a calculation. A remote server would serve several people over a network, with accounts and encryption. The first one exists. The second and third are used by an [approved execution](../execution.md), which so far was tested with a simulation only. The last one does not exist.
+**On a cluster** these are four different things. The server is a small program next to the client, on a login or development node. SLURM distributes long calculations to compute nodes. Apptainer packs the software for such a calculation. A remote server would serve several people over a network, with accounts and encryption. The first one exists. The second and third are used by an [approved execution](../execution.md), which was tested with a simulation and used once on a real cluster. The last one does not exist.
 
 ### Execution
 
@@ -427,7 +427,7 @@ The main target is an institutional cluster with SLURM, and **Apptainer is the p
 - Only AnnData files since version 0.7 are read. Candidates are found by English names and by gene names.
 - It reports cell numbers of inspected files, but does not judge them. It does not check confounding or statistical power.
 - A preview does not check whether input files exist. An execution does.
-- The [execution](../execution.md#limitations) was not tested on a real cluster.
+- The [execution](../execution.md#limitations) was used only once on a real cluster, with a small synthetic dataset. Failures were only simulated.
 - Input given under the pipeline section `samples` is not recognized and is reported as missing.
 - The skills have not been tested in conversations with a model.
 - The code cannot see whether a sentence was understood correctly, or whether a person gave a recorded answer. The MCP server asks through the client, and a client can be set up to answer automatically.

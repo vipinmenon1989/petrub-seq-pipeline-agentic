@@ -15,7 +15,7 @@ Nothing in the code names an institution. You write another [settings file](exec
 
 - whether unprivileged users may start and build containers;
 - whether `sacct` works, because the state of finished jobs comes from it;
-- which folders the compute nodes see, and whether `flock` works there;
+- which folders the compute nodes see, and whether locks (`flock`) work in the folder `runs` where you type the commands;
 - whether the login node may reach the provider of your assistant.
 
 ## GitHub Actions and GitLab CI/CD

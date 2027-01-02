@@ -28,7 +28,7 @@ Without the pipeline, `preview` still works, but reports `pipeline validation NO
 
 If tools of the server `perturbseq` are connected ([guide](docs/mcp-server.md)), use them instead of the commands. They call the same functions. Do not install or configure the server unless the user asks.
 
-Runs need execution settings of the researcher ([guide](docs/execution.md)). Without them, nothing can be executed. Execution has been tested with a simulated cluster only; say so. Do not imitate functions with your own scripts and present the result as output of this project.
+Runs need execution settings of the researcher ([guide](docs/execution.md)). Without them, nothing can be executed. Execution has been tested with a simulated cluster, and only once on a real one, with a small synthetic dataset; say so. Do not imitate functions with your own scripts and present the result as output of this project.
 
 ## Scientific rules
 

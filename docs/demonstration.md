@@ -6,7 +6,7 @@ This page leads through the whole way with one question and one small synthetic 
 |---|---|---|
 | [1. Simulation](#part-1-without-a-model-and-without-a-cluster) | The [installation](installation.md) | Works, also in CI |
 | [2. Conversation](#part-2-a-conversation-with-your-assistant) | Your own Claude Code, Codex or Google Antigravity | **Not done yet** |
-| [3. Real run](#part-3-one-run-with-and-without-the-agent) | A SLURM cluster, and the tested [image](container.md) | Without the agent: done once. With the agent: **not done yet** |
+| [3. Real run](#part-3-one-run-with-and-without-the-agent) | A SLURM cluster, and the tested [image](container.md) | Done once, on one cluster. [Both runs gave the same tables](#our-result) |
 
 The dataset is invented. Its results have no biological meaning.
 
@@ -131,7 +131,7 @@ If both give the same tables, the agent runs the pipeline faithfully. It does no
 ### Prepare
 
 1. [Build the image](container.md#build).
-2. Write your private [settings](execution.md#settings). For this demonstration, the limits 2 CPUs, 8 GB and 30 minutes are enough. Our run without the agent needed 45 seconds and 0.9 GB.
+2. Write your private [settings](execution.md#settings). For this demonstration, the limits 2 CPUs, 8 GB and 30 minutes are enough. Our two runs needed 45 and 48 seconds, and 0.9 GB each.
 3. [Test the image](container.md#test-it) with these settings.
 4. Create the folders of the settings and one for the results of route A, and write the dataset:
 
@@ -177,7 +177,7 @@ perturbseq-agent run results RUN --settings SETTINGS
 python scripts/compare_outputs.py /path/to/results/direct OUTPUTS/demonstration/RUN-1
 ```
 
-It compares the complete configuration and all tables. Times, memory and folders differ between any two runs and are left out. Figures and `.h5ad` files are not compared.
+It compares all tables and the configuration. Times, memory and the places of files, also of the dataset and the output, differ between any two runs and are left out. Figures, reports and `.h5ad` files are not compared.
 
 | Result | Meaning |
 |---|---|
@@ -187,6 +187,21 @@ It compares the complete configuration and all tables. Times, memory and folders
 | `ONLY IN ONE RUN` | One run made a table that the other did not make |
 
 A test of this repository checks, without a run, that both routes give the pipeline the same configuration.
+
+### Our result
+
+On 1 January 2027, both on the same compute node. Route B used the commands, not the MCP server, so this is no test of a model:
+
+| | Without the agent | With the agent |
+|---|---|---|
+| State of the job | `COMPLETED` | `COMPLETED`, after one approval and one submission |
+| Time, processor time, memory | 45 s, 36 s, 0.9 GB | 48 s, 36 s, 0.9 GB |
+| Stages of the pipeline | 9 completed, 14 switched off | The same |
+| Tables and configuration | | 25 of 25 `IDENTICAL` |
+
+The 32 figures and both `.h5ad` files were also the same, byte for byte. The script does not compare them. Other files differed only in paths, times, and the number and name of the job. Your times will be different.
+
+The run also showed details that a simulation cannot show, for example which warnings are only in the log, and which files contain private paths. The execution guide describes them under [files](execution.md#files-of-a-run), [results](execution.md#results) and [limitations](execution.md#limitations).
 
 ### What a success shows
 

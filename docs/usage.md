@@ -165,4 +165,4 @@ The rows with "Yes" were checked on Linux without a network connection, so no mo
 - Whole numbers in a sample are compatible with raw counts, but they are not a proof.
 - The pipeline has no setting to select cells. If you choose a part of the cells, the preview asks for a file that holds only these.
 - Input under the pipeline section `samples` is not recognized by `preview` yet.
-- Execution was tested with a simulated cluster only. It lists results, but does not read or interpret them. See its [limitations](execution.md#limitations).
+- Execution was tested with a simulated cluster, and only once on a real one, with a small synthetic dataset. It lists results, but does not read or interpret them. See its [limitations](execution.md#limitations).

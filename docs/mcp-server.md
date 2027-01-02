@@ -201,7 +201,7 @@ If the client runs on your laptop and the data is on the cluster, this local ser
 | | Result |
 |---|---|
 | Client of the MCP SDK 2.4.1, over standard input and output | All steps of the demonstration, also in CI |
-| The five execution tools, with a simulated cluster | From the proposal to the results, also in CI. **Not tested with a real cluster** |
+| The five execution tools, with a simulated cluster | From the proposal to the results, also in CI. With a real cluster, the same functions were used once from the command line, **not yet through the server** |
 | Claude Code 2.1.355, without a model | Connects with the example file |
 | Codex CLI 0.172.0, without a model | Lists the seven tools |
 | Google Antigravity CLI 1.5.21, without a login | Reads the example file as its global file and lists the server as enabled. **Connection and tools were not tested** |

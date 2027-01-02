@@ -2,7 +2,7 @@
 
 An analysis runs in an Apptainer image, so that it uses the same Python packages on every computer. This page explains how to build the image, test it and identify it.
 
-> **State: built and tested on one cluster.** On 1 January 2027, the image was built in a job on a compute node with Apptainer 1.3.6. All 11 checks of this page passed there, and one small synthetic analysis ended normally in it. **It is not scientifically validated,** and nobody has tried it on another cluster. No image is published, so you build your own. After this build, one line of the import test at the end of the definition was corrected. The corrected line works in the image, but no image was built from the corrected file yet.
+> **State: built and tested on one cluster.** On 1 January 2027, the image was built in a job on a compute node with Apptainer 1.3.6. All 11 checks of this page passed there, and one small synthetic analysis ended normally in it, once started by hand and once [through this program](demonstration.md#our-result). **It is not scientifically validated,** and nobody has tried it on another cluster. No image is published, so you build your own. After this build, one line of the import test at the end of the definition was corrected. The corrected line works in the image, but no image was built from the corrected file yet.
 
 | State of an image | Shown by |
 |---|---|
