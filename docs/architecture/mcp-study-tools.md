@@ -54,7 +54,7 @@ The record says how each decision was made (`via`): `form of the MCP client`, `t
 | **Reading** | `.h5ad` files in approved folders |
 | **Network** | None. Messages go through standard input and output |
 | **Execution** | Not possible with these tools |
-| **Privacy** | No donor or sample labels, no cell names, no complete paths, no fingerprints. At most 100 columns, and texts up to 2,000 characters |
+| **Privacy** | No donor or sample labels, no cell names, no complete paths, no fingerprints. At most 100 columns, and texts up to 2,000 characters. The form of `confirm_study_design` goes to the person, so it is complete and shows these labels |
 
 ## Errors
 

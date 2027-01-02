@@ -140,7 +140,9 @@ def test_programs_get_a_code_for_each_error(tmp_path, capsys):
         assert json.loads(capsys.readouterr().out)["error"]["code"] == code
 
 
-def test_planning_works_without_h5py(monkeypatch, capsys):
+def test_planning_works_without_h5py(tmp_path, monkeypatch, capsys):
+    dataset, profile = make_demo_dataset.write(tmp_path / "screen.h5ad"), tmp_path / "profile.json"
+    assert cli.main(["inspect", str(dataset), "--export", str(profile)]) == 0
     original = builtins.__import__
 
     def without_h5py(name, *args, **kwargs):
@@ -151,8 +153,10 @@ def test_planning_works_without_h5py(monkeypatch, capsys):
     monkeypatch.setattr(builtins, "__import__", without_h5py)
     assert cli.main(["plan", str(ROOT / "examples" / "01_donor_replicates.json")]) == 0
     capsys.readouterr()
-    assert cli.main(["inspect", "any.h5ad"]) == 2
-    assert json.loads(capsys.readouterr().out)["error"]["code"] == "MISSING_DEPENDENCY"
+    study = str(ROOT / "examples" / "studies" / "synthetic_screen.json")
+    for command in (["inspect", "any.h5ad"], ["confirm", study, "--profile", str(profile)]):
+        assert cli.main(command) == 2
+        assert json.loads(capsys.readouterr().out)["error"]["code"] == "MISSING_DEPENDENCY"
 
 
 def test_text_in_a_file_cannot_imitate_the_program(tmp_path, capsys):
@@ -294,6 +298,7 @@ def test_the_commands_work_together_and_replace_no_file(dataset, tmp_path, capsy
     assert cli.main(["confirm", study, "--profile", str(exported), "--text", "--export", str(request)]) == 0
     assert cli.main(["plan", str(request), "--text"]) == 0
     assert "NEEDS_CLARIFICATION" in capsys.readouterr().out
+    assert all(file.stat().st_mode & 0o077 == 0 for file in (exported, request))  # labels of donors, and paths
     before = exported.read_text()
     assert cli.main(["inspect", str(dataset), "--export", str(exported)]) == 1
     assert exported.read_text() == before

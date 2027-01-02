@@ -2,23 +2,29 @@ Bootstrap: docker
 From: python@sha256:d29f48a31a8b408ed19272ca1e7b10ebae13b240a27e862d3d4217c528e2e0c3
 # This is python:3.11.15-slim-bookworm. A tag can be moved to another image; a digest cannot.
 
-# PROPOSED. This definition has not been built or tested. Build it from the root of the repository:
-#     apptainer build perturbseq-pipeline.sif containers/perturbseq-pipeline.def
+# PROPOSED. This definition has not been built or tested. docs/container.md explains how to do both.
 
 %labels
     Description Python environment of the Perturb-seq pipeline, without the pipeline itself
     Status proposed
 
 %files
-    containers/requirements.txt /opt/requirements.txt
+    containers/requirements.lock /opt/requirements.lock
 
 %post
-    python -m pip install --no-cache-dir --only-binary :all: -r /opt/requirements.txt
+    # Only the listed wheels, compared with their checksums. They need no compiler and no other system package.
+    python -m pip install --no-cache-dir --only-binary :all: --require-hashes -r /opt/requirements.lock
     python -m pip check
-    python -m pip freeze > /opt/installed-packages.txt
+    python -m pip freeze --all > /opt/installed-packages.txt
 
 %test
+    # numba and matplotlib need a folder that they can write to, and the image itself is read-only.
+    folder=$(mktemp -d)
+    export NUMBA_CACHE_DIR="$folder" MPLCONFIGDIR="$folder"
     python -c "import anndata, gseapy, h5py, igraph, leidenalg, scanpy, skimage, statsmodels"
+    result=$?
+    rm -rf "$folder"
+    exit $result
 
 %help
     The pipeline is not in this image. Each run gets the source of its approved commit as a read-only folder, so one

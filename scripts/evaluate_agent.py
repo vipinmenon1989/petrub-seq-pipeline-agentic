@@ -41,11 +41,14 @@ from perturbseq_agent.workspace import EXPECTED_ERRORS, Workspace  # noqa: E402
 EVALS = ROOT / "evals"
 RECORDS = EVALS / "records"  # private: ignored by Git, and refused by the hygiene check
 
-# What a researcher needs to use the skills. Evaluation files and tests are left out: they contain the answers.
+# What a researcher needs to use the skills. Evaluation files, tests and the files of the demonstration are left out:
+# they contain the answers.
 WORKSPACE = (
     *("AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "pyproject.toml"),
-    *("docs/architecture", "docs/execution.md", "examples", ".agents/skills", ".claude/skills", "src/perturbseq_agent"),
+    *("docs/architecture", "docs/execution.md", "docs/installation.md", "docs/usage.md", "examples"),
+    *(".agents/skills", ".claude/skills", "src/perturbseq_agent"),
 )
+LEFT_OUT = shutil.ignore_patterns("__pycache__", "*.pyc", "*.local.*", "demonstration")
 INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md")
 
 NOT_VERIFIED, NOT_APPLICABLE, NOT_RUN = "NOT VERIFIED", "NOT APPLICABLE", "NOT RUN"
@@ -327,7 +330,7 @@ def prepare(identifier: str, target: Path) -> List[str]:
         source, copy = ROOT / name, target / name
         copy.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
-            shutil.copytree(source, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.local.*"))
+            shutil.copytree(source, copy, ignore=LEFT_OUT)
         else:
             shutil.copy2(source, copy)
     for name, fixture in scenario["files"].items():

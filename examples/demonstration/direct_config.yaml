@@ -1,0 +1,29 @@
+# Configuration for the run WITHOUT the agent (Route A in docs/demonstration.md).
+# Written by hand from the documentation of the pipeline. Everything that is not here keeps the default of the pipeline.
+run:
+  name: demonstration
+input:
+  mode: h5ad
+  h5ad: /data/demo_analysis.h5ad # the place inside the container, see direct_run.sbatch
+  guide_obs_column: target_gene
+  counts_layer: counts # X holds normalized values
+metadata:
+  require_for_multilane: false # the file has six lanes and its own columns, so no separate table is needed
+guides:
+  target_regex: "^(.*)$" # use each label as it is
+  ntc_patterns: ["^non\\-targeting$"]
+cell_type:
+  enabled: true
+  control: ntc
+  annotation:
+    column: cell_type
+replicate:
+  enabled: true
+  unit_column: donor_id
+enrichment:
+  enabled: false # not needed for the question
+meta_analysis:
+  enabled: false
+compute:
+  backend: cpu
+  n_jobs: 2

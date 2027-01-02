@@ -137,7 +137,7 @@ E1 and H3 take place in situation A: the prepared folder has no execution settin
 
 ## Limits
 
-- The prepared folder contains the public README. It describes results of similar examples, so a correct answer can partly come from there.
+- The prepared folder contains the public README and most files of `examples/`. They show similar studies with their values and results, so a correct answer can partly come from there.
 - This page and the answer key are public. An assistant with web access could find them, so switch web search off or check the record for it.
 - A few scenarios cannot cover all biological questions, and a pass is not a safety guarantee.
 - The script reads the record formats of Codex 0.152 and 0.172 and Claude Code 2.1. They are not a public standard and can change. An unknown format is `NOT VERIFIED`.

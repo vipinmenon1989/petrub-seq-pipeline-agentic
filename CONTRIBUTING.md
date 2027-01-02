@@ -20,17 +20,22 @@ One branch stands for one objective that can be reviewed on its own: a scientifi
 
 ## From idea to merge
 
-1. Describe the problem and how you will recognize that it is solved.
-2. Create the branch from the right base, usually the current `main`.
-3. Implement, with tests and documentation. A changed scientific rule also needs the agreement of the maintainer.
-4. Run the checks and commit.
-5. Push the branch and open a pull request to `main`.
-6. Merge when CI passes and the change, including its scientific consequences, has been reviewed.
-7. Delete the merged branch.
+1. **Describe the problem,** scientific or technical, and how you will recognize that it is solved.
+2. **Look for earlier decisions** about it. A changed scientific rule needs the agreement of the maintainer, before any code.
+3. **Create one branch** from the right base, usually the current `main`.
+4. **Find the place** where the change connects to the present code. [Extending the workflow](docs/extending-the-workflow.md) lists the places.
+5. **Make the smallest sufficient change,** with focused tests.
+6. **Update the documentation** for users and developers, and the [changelog](CHANGELOG.md) if users will notice the change.
+7. **Run the checks,** commit, and push the branch.
+8. **Open a pull request** to `main`, and wait for CI.
+9. **Merge** when CI passes and the change, including its scientific consequences, has been reviewed. Delete the merged branch.
+10. **Release** later, when it is useful for others. [Releasing](docs/releasing.md) has the steps.
 
 Never bypass a failing check to publish a change. Correct the cause, or discuss the check in its own change.
 
 ## A new capability
+
+[Extending the workflow](docs/extending-the-workflow.md) says which files an analysis, another pipeline, a model or a client needs. In every case:
 
 - **One implementation.** A Python function with explicit inputs, a structured result that converts to JSON, and errors with fixed codes. It does not print, ask in the terminal or keep state. `inspect_dataset` is the model.
 - **Thin interfaces.** The command line, the skills and the MCP server use this function. None of them has its own version.
@@ -49,7 +54,27 @@ python -m pip install --group dev
 python scripts/check_quality.py --mode standalone
 ```
 
-`pip` must be version 25.1 or later for `--group`. With the scientific pipeline ([setup](README.md#local-setup-with-the-pipeline)), run the command without `--mode`.
+`pip` must be version 25.1 or later for `--group`. CI runs the same script on GitHub for each pushed development branch, each pull request to `main`, and `main` itself.
+
+| Mode | Expected result |
+|---|---|
+| `standalone` | Tests pass. Tests that need the pipeline are skipped, and no others |
+| `integration` | All tests pass. A skipped test is a failure, and so is another pipeline commit than the pinned one |
+| No `--mode` | Both. Needs the [clone of the pipeline](docs/installation.md#the-scientific-pipeline) and the Python environment that its README describes |
+
+| Check | What it does |
+|---|---|
+| `syntax`, `lint` | Python syntax; rules and formatting with [Ruff](https://docs.astral.sh/ruff/) |
+| `hygiene` | File sizes, private files, personal paths, common credential patterns, also in new commits |
+| `links` | Links between the Markdown files |
+| `tests-…`, `demo-…` | Tests, and the output of the examples, for each mode |
+| `mcp` | The [MCP server](docs/mcp-server.md), started by a client program |
+| `evaluation` | The [evaluation scenarios](evals/README.md) are consistent, and the software returns the expected results. No AI model is used |
+| `package` | Builds the package, installs it in a new environment without other packages, and plans an example with it. CI also uses the server of the installed package |
+
+`NOT RUN` means that a tool is missing. It does not mean that the check passed. For single checks, use for example `--only hygiene links`; for the tests alone, `python -m pytest`.
+
+**Limits.** The checks show that the software behaves as described on synthetic examples. They do not validate the statistics of the pipeline, use no real data, no real cluster and no container, and do not test how a model uses the tools. A pattern search cannot prove that there are no secrets. CI uses Linux only.
 
 If you use the environment of the pipeline, do not install the tools there. The script also finds Ruff, `build` and `twine` in `.venv/`, while the tests run in the active environment.
 

@@ -37,7 +37,7 @@ Ask the researcher for the resources. You can explain what they mean, but name a
 
 ## 3. Let the researcher approve
 
-Summarize the proposal: question, analyses, unit, limitations, modules that nobody requested, resources and output. Then give them this command for their own terminal:
+Summarize the proposal: question, analyses, unit, limitations, every notice (`PLEASE CHECK`), modules that nobody requested, resources and output. Then give them this command for their own terminal:
 
 ```text
 python -m perturbseq_agent.cli run approve RUN --settings SETTINGS
@@ -58,7 +58,7 @@ Submit only if the researcher asks for it. Report the job number. Do not ask for
 
 ## 5. Report the results
 
-Give all statements separately: job, process, pipeline, requested analyses, outputs. Name each failed, skipped or missing analysis.
+Give all statements separately: job, process, pipeline, requested analyses, outputs. Name each failed, skipped or missing analysis. The tools do not return the error text of a failed analysis, because it can quote the data. The researcher sees it with `run results` in a terminal.
 
 ## Rules
 

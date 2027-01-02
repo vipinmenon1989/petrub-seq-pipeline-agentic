@@ -57,6 +57,8 @@ TRANSITIONS: Dict[str, Tuple[str, ...]] = {
 ACTIVE = ("SUBMITTING", "SUBMITTED", "PENDING", "RUNNING", "UNKNOWN")
 ENDED = ("COMPLETED", "FAILED", "CANCELLED")
 MAX_FILES = 200
+#: The pipeline commit that this version was tested with. A test compares it with CI, guides and examples.
+TESTED_PIPELINE = "f276c2ad6b6132391b72dc208b053c4e28820a7f"
 
 EXECUTION_CODES = {
     "RUN_NOT_FOUND": "There is no run with this identifier",
@@ -156,8 +158,11 @@ def _git(folder: Path, *arguments: str) -> bytes:
 
 @functools.lru_cache(maxsize=None)
 def _agent_identity() -> Dict[str, Any]:
-    """This program writes the job script, so its version belongs to the approval. The code is loaded once."""
-    folder = Path(__file__).resolve().parents[2]
+    """This program writes the job script, so its exact code belongs to the approval. The code is loaded once."""
+    package = Path(__file__).resolve().parent
+    folder = package.parents[1]
+    files = {path.relative_to(package).as_posix(): path.read_bytes() for path in package.rglob("*.py")}
+    code = checksum({name: hashlib.sha256(content).hexdigest() for name, content in files.items()})
     try:
         if Path(_git(folder, "rev-parse", "--show-toplevel").decode().strip()).resolve() != folder:
             raise OSError("installed inside another repository")
@@ -165,7 +170,7 @@ def _agent_identity() -> Dict[str, Any]:
         modified = bool(_git(folder, "status", "--porcelain", "--", "src").strip())
     except OSError:
         commit, modified = None, None  # an installed package
-    return {"version": __version__, "commit": commit, "modified": modified}
+    return {"version": __version__, "commit": commit, "modified": modified, "code_sha256": code}
 
 
 class Executions:
@@ -253,6 +258,11 @@ class Executions:
         notices = list(shown.notices)
         if isinstance(jobs, int) and jobs > resources.cpus:
             notices.append(f"compute.n_jobs = {jobs} is more than the {resources.cpus} requested CPUs.")
+        if self.settings.pipeline_commit != TESTED_PIPELINE:
+            notices.append(
+                "The pipeline commit of the settings is not the one that this program was tested with "
+                f"({TESTED_PIPELINE[:12]}). Older commits can use lanes instead of the confirmed experimental unit."
+            )
         plan = workflow.plan
         return {
             "study": study,
@@ -484,9 +494,7 @@ class Executions:
             folder.mkdir(mode=0o700)
         write_configuration(proposal["configuration"], job.config)
         shutil.copyfile(job_runner.__file__, job.runner)
-        archive = _git(self.settings.pipeline_dir, "archive", proposal["pipeline_commit"], "src")
-        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
-            _extract(files, job.source)
+        write_source(self.settings.pipeline_dir, proposal["pipeline_commit"], job.source)
         output.mkdir(parents=True, exist_ok=True)
         save_private(job_description(proposal, job, output), job.description)
         job.script.write_text(job_script(proposal, job, output, name), encoding="utf-8")
@@ -657,7 +665,8 @@ class Executions:
         for name, path in (record.get("outputs") or {}).items():
             if path and not (output / str(path)).exists():
                 missing.append(f"{name}: {Path(str(path)).name}")
-        files = sorted(path for path in output.rglob("*") if path.is_file()) if output.is_dir() else []
+        paths = sorted(path for path in output.rglob("*") if path.is_file()) if output.is_dir() else []
+        files = [{"name": str(path.relative_to(output)), "size_bytes": path.stat().st_size} for path in paths]
         finished = end.get("exit_code") == 0 and not any(item.startswith(("logs/", "stage")) for item in missing)
         process = f"exit code {end['exit_code']}" if end else "no record of a normal end"
         scheduler = attempt["scheduler"] or {}
@@ -697,12 +706,13 @@ class Executions:
                 },
             },
             "location": str(output),
-            "files": [{"name": str(f.relative_to(output)), "size_bytes": f.stat().st_size} for f in files[:MAX_FILES]],
-            "files_not_shown": max(0, len(files) - MAX_FILES),
+            "files": files,
             "notice": "A skipped, failed or missing analysis is not evidence of no effect. Nothing is interpreted.",
         }
         save_private(inventory, folder / "attempts" / str(attempt["number"]) / "results.json")
-        return inventory
+        # There can be a figure for every gene, so figures are the first to be left out of the answer.
+        shown = sorted(files, key=lambda file: file["name"].startswith("figures/"))[:MAX_FILES]
+        return {**inventory, "files": shown, "files_not_shown": len(files) - len(shown)}
 
     def _record(self, path: Path, empty: Any) -> Any:
         """A record of the pipeline. A job that was stopped can leave half a file."""
@@ -717,10 +727,12 @@ class Executions:
         return description.get("configuration", {}).get("sha256")
 
 
-def _extract(files: tarfile.TarFile, target: Path) -> None:
-    """Unpack the archive that git has just made. It holds the plain files of one commit."""
-    for member in files.getmembers():
-        if not (member.isfile() or member.isdir()) or ".." in Path(member.name).parts or member.name.startswith("/"):
-            raise SchemaError("the pipeline source contains links or unusual paths")
-    options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-    files.extractall(target, **options)
+def write_source(repository: Path, commit: str, target: Path) -> None:
+    """Write the source of one commit of the pipeline into an empty folder. The clone is not changed."""
+    with tarfile.open(fileobj=io.BytesIO(_git(repository, "archive", commit, "src"))) as files:
+        for member in files.getmembers():
+            plain = member.isfile() or member.isdir()
+            if not plain or ".." in Path(member.name).parts or member.name.startswith("/"):
+                raise SchemaError("the pipeline source contains links or unusual paths")
+        options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+        files.extractall(target, **options)

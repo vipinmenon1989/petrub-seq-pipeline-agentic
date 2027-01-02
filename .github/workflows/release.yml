@@ -1,0 +1,80 @@
+# Prepares a version. Started by hand, it is a rehearsal and only keeps the files for download. Pushing a tag 'v...'
+# also creates a DRAFT of a GitHub release, which a maintainer has to read and publish. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # All checks again, for exactly this commit. They also build the package that is used below.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  prepare:
+    name: Prepare the release files
+    needs: [checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to compare the tag with main
+          persist-credentials: false
+      - name: Accept only a tag of a commit that is in main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Take the package that passed the checks
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perturbseq-agent-package
+          path: dist
+      - name: Compare versions, and write checksums and release notes
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python scripts/prepare_release.py --dist dist --output release ${TAG:+--tag "$TAG"}
+      - name: Install the package from the release files and use it
+        run: |
+          (cd release && sha256sum --check SHA256SUMS)
+          python -m venv "$RUNNER_TEMP/installed"
+          "$RUNNER_TEMP/installed/bin/python" -m pip install "$(ls release/*.whl)[mcp,execution]"
+          "$RUNNER_TEMP/installed/bin/perturbseq-agent" --version
+          "$RUNNER_TEMP/installed/bin/perturbseq-agent" plan examples/01_donor_replicates.json --text
+      - name: Keep the release files for download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perturbseq-agent-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Only after the push of a tag. The draft is not visible to the public, and nothing is sent to PyPI.
+  draft:
+    name: Create a draft release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # the only job that may change something: it creates the draft
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perturbseq-agent-release
+          path: release
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          kind=$(echo "$TAG" | grep -Eq '(a|b|rc)[0-9]+$' && echo --prerelease || true)
+          gh release create "$TAG" release/*.whl release/*.tar.gz release/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft $kind --title "$TAG" --notes-file release/RELEASE_NOTES.md

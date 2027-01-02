@@ -1,5 +1,4 @@
 {
-  "inputs": {"input.h5ad": "screen.h5ad"},
   "outputs": {"run.name": "gene_a", "run.outdir": "gene_a"},
   "resources": {"compute.n_jobs": 8}
 }

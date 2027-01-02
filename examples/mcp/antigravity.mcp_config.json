@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "perturbseq": {
+      "command": "/path/to/petrub-seq-pipeline-agentic/.venv-mcp/bin/python",
+      "args": [
+        "-m",
+        "perturbseq_agent.cli",
+        "mcp",
+        "--data-dir",
+        "scratch/mcp/data",
+        "--studies-dir",
+        "scratch/mcp/studies"
+      ],
+      "cwd": "/path/to/petrub-seq-pipeline-agentic",
+      "env": {
+        "PYTHONPATH": "src:workspace/perturbseq-pipeline/src"
+      },
+      "timeoutSeconds": 600
+    }
+  }
+}

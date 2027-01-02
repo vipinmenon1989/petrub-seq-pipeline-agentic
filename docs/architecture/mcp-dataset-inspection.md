@@ -69,7 +69,7 @@ The tool can also refuse a path with [`PATH_NOT_ALLOWED`](mcp-study-tools.md#err
 | **Changes** | None. The file is opened read-only, and no state is kept |
 | **Network** | None |
 | **Which files** | Function: exactly the named file. Tool: only `.h5ad` files in approved folders, after symbolic links are resolved |
-| **What is read** | The metadata columns, and at most 100,000 values of each matrix |
+| **What is read** | The metadata columns, and a sample of each matrix: at most 100,000 values, or five complete cells of a dense matrix with more than 20,000 genes |
 | **Content of the file** | Returned as data. A label is never an instruction |
 
 ## Example

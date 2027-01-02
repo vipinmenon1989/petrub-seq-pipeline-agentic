@@ -7,6 +7,7 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call: # from release.yml
 
 # The workflow only reads the repository. It uses no secrets.
 permissions:

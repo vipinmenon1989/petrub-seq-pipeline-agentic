@@ -80,6 +80,12 @@ def _notices(plan: AnalysisPlan, runtime: RuntimeConfiguration) -> List[str]:
             notices.append("No source of guide assignments is named. The pipeline will look for guides in the file.")
         if plan.pipeline_settings.get("replicate.enabled") and "input.counts_layer" not in settings:
             notices.append("'input.counts_layer' is not set. Pseudobulk needs raw counts; confirm where they are.")
+        if not settings.get("metadata.file") and settings.get("metadata.require_for_multilane") is not False:
+            notices.append(
+                "If the file has several lanes and no column 'sample_id', the pipeline stops at the start. Then set "
+                "'metadata.require_for_multilane' to false in 'inputs', to use the columns of the file. A separate "
+                "table ('metadata.file') is possible only without the run controller of this program."
+            )
     if settings.get("input.mtx_dirs") and not settings.get("metadata.file"):
         notices.append("Matrix folders hold no sample metadata. Without 'metadata.file', planned columns are absent.")
     return notices
@@ -123,7 +129,7 @@ def check_with_pipeline(configuration: Dict[str, Any]) -> PipelineCheck:
         return PipelineCheck(
             "NOT_CHECKED",
             f"The scientific pipeline cannot be imported ({error}). The configuration is NOT validated. "
-            "Planning works without the pipeline; see the README for its setup.",
+            "Planning works without the pipeline; see docs/installation.md for its setup.",
         )
     source = str(Path(config.__file__).parent)
     defaults = config.Config().to_dict()

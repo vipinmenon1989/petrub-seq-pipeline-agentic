@@ -1,0 +1,6 @@
+{
+  "inputs": {"metadata.require_for_multilane": false},
+  "outputs": {"run.name": "demonstration", "run.outdir": "demonstration"},
+  "resources": {"compute.backend": "cpu", "compute.n_jobs": 2},
+  "analysis_settings": {"enrichment.enabled": false, "meta_analysis.enabled": false}
+}

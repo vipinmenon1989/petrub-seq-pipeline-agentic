@@ -118,6 +118,20 @@ def test_a_run_that_stops_early_contradicts_the_plan():
     assert "before the planned analyses" in result.conflicts[0]
 
 
+def test_several_lanes_are_mentioned_until_the_runtime_file_settles_them():
+    """Otherwise the pipeline stops at the start, after the researcher has waited for the job."""
+    runtime = json.loads(example("runtime/demo").read_text())
+    workflow = run(*read_request(json.loads(example("01_donor_replicates").read_text())))
+
+    def mentioned(**settings):
+        inputs = {**runtime["inputs"], **{f"metadata.{name}": value for name, value in settings.items()}}
+        result, _ = preview(workflow, read_runtime({**runtime, "inputs": inputs}))
+        return any("several lanes" in text for text in result.notices)
+
+    assert mentioned() and mentioned(require_for_multilane=True)
+    assert not mentioned(require_for_multilane=False) and not mentioned(file="samples.csv")
+
+
 # The pipeline's own checks and defaults
 
 

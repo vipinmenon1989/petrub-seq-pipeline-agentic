@@ -92,8 +92,6 @@ def confirm(
     question: BiologicalQuestion, confirmed: Confirmation, profile: Mapping[str, Any], source: Optional[Path] = None
 ) -> ConfirmedDataset:
     """Count the cells of the confirmed groups in the file. Reads only the columns that are needed."""
-    import numpy as np
-
     population = confirmed.population if isinstance(confirmed.population, dict) else {}
     path = Path(source or profile["source"])
     asked: List[str] = []
@@ -104,6 +102,7 @@ def confirm(
             name: _unchanged(file, name, profile)
             for name in dict.fromkeys([*confirmed.columns, *population, *(names[0] for names in states)])
         }
+    import numpy as np  # after open_dataset, which reports missing packages
 
     inside = np.ones(profile["n_cells"], dtype=bool)
     for name, values in population.items():
@@ -182,7 +181,7 @@ def confirm(
         source=str(path.resolve()),
         counts_location=counts_location,
         control_labels=confirmed.control_labels,
-        population="; ".join(f"{name}: {', '.join(values)}" for name, values in population.items())
+        population="; ".join(f"{name}: {', '.join(map(repr, values))}" for name, values in population.items())
         or confirmed.population
         or None,
         n_excluded=int((~inside).sum()),
@@ -236,7 +235,8 @@ def _unchanged(file: Any, name: str, profile: Mapping[str, Any]) -> Column:
 def _positions(column: Column, name: str, values: Any) -> List[int]:
     unknown = [value for value in values if value not in column.labels]
     if unknown:
-        raise SchemaError(f"{unknown} not found in column {name!r}. Its values: {column.labels[:MAX_LISTED]}")
+        few = column.labels if len(column.labels) <= MAX_LISTED else f"{len(column.labels):,} labels"
+        raise SchemaError(f"{unknown} not found in column {name!r}. Its values: {few}")
     return [column.labels.index(value) for value in values]
 
 

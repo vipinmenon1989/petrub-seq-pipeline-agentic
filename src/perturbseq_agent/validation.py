@@ -103,7 +103,7 @@ def _check_confirmation(result: ValidationResult, dataset: DatasetMetadata) -> N
         result.add(
             "population",
             WARNING,
-            f"The plan is for the population {dataset.population!r}. {dataset.n_excluded:,} cells of the file are "
+            f"The plan is for the population ({dataset.population}). {dataset.n_excluded:,} cells of the file are "
             "outside, and the pipeline has no setting to leave them out.",
         )
 

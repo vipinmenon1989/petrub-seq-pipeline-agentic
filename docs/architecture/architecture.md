@@ -1,20 +1,20 @@
 # Architecture
 
-This page describes the prototype. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. People use it on the command line, and AI clients also through a local MCP server. After an approval by the researcher, it can submit the analysis to a SLURM cluster. This last part has its own page: [execution](../execution.md).
+This page describes the program. It records the interpretation of a question, inspects a dataset file, reads a structured request, checks it and proposes an analysis plan. It can translate the plan into a pipeline configuration. People use it on the command line, and AI clients also through a local MCP server. After an approval by the researcher, it can submit the analysis to a SLURM cluster. This last part has its own page: [execution](../execution.md).
 
-| Functional today | Planned |
+| Implemented | Not implemented |
 |---|---|
-| Questions in ordinary language, interpreted by the model of Codex or Claude Code and checked by the code | Direct use of a language model through an API |
+| Questions in ordinary language, interpreted by the model of an assistant such as Codex or Claude Code and checked by the code | Direct use of a language model through an API |
 | Structured JSON request | |
 | Read-only inspection of `.h5ad` files; the researcher confirms the roles | Other file formats |
-| Capability registry with three analyses | More capabilities |
-| Deterministic validation and planning | Agent reasoning and tool selection |
-| Configuration preview, checked by the pipeline | Check of the input files |
+| Capability registry with three analyses | The other analyses of the pipeline, see [extending](../extending-the-workflow.md) |
+| Deterministic validation and planning | |
+| Configuration preview, checked by the pipeline | |
 | Study record that can be resumed; planning states up to `AWAITING_APPROVAL` | |
 | [Execution](../execution.md): proposal, approval, one SLURM job, states, inventory. Tested with a simulated cluster only | Test on a real cluster; a built and tested image |
-| Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) | Remote server for several users |
+| Command line; skills for Codex and Claude Code; local [MCP server](../mcp-server.md) for these and other clients | [Remote server](../portability.md#local-and-remote-mcp-servers) for several users |
 
-The prototype contains no language model. Codex or Claude Code can use it through skills ([section 6](#6-use-through-an-ai-assistant)), but the checks and refusals of the code do not depend on a model.
+The program contains no language model. An assistant can use it through skills ([section 6](#6-use-through-an-ai-assistant)) or through the MCP server ([section 7](#7-the-mcp-server)), but the checks and refusals of the code do not depend on a model.
 
 ## 1. Overall architecture
 
@@ -96,7 +96,7 @@ The steps are separate, because a program can count but cannot know what a label
 | `confirm` | Program | Cells per group, units with both groups, and questions for everything left open |
 | `plan`, `preview` | Program | As for a request written by hand |
 
-- **Reading.** `h5py` opens the file read-only. Only one metadata column at a time is in memory, and at most 100,000 values of each matrix, in five blocks.
+- **Reading.** `h5py` opens the file read-only. Only one metadata column at a time is in memory, and a sample of each matrix in five blocks: at most 100,000 values, or five complete cells of a dense matrix with more than 20,000 genes.
 - **Same content, other name.** Columns that divide the cells in the same way are shown as one candidate.
 - **Placeholders** such as `not_available` are reported. They are not changed to missing values.
 - **Changed files.** The profile has a fingerprint of each column. `confirm` refuses a confirmed column that has changed since the inspection (`DATASET_CHANGED`).
@@ -114,7 +114,7 @@ The study file has two parts: `question`, as in a [request](#5-request-format), 
 
 ### From words to a study
 
-A language model interprets, the code checks, the researcher decides. The prototype has no model of its own. Codex or Claude Code reads the question and returns fields in a [fixed form](mcp-study-tools.md), and any other model could do the same.
+A language model interprets, the code checks, the researcher decides. The program has no model of its own. Codex or Claude Code reads the question and returns fields in a [fixed form](mcp-study-tools.md), and any other model could do the same.
 
 ```mermaid
 flowchart LR
@@ -222,7 +222,7 @@ flowchart LR
 
 - **The agent** checks whether a request is complete and consistent with the design. This is preliminary.
 - **The pipeline** decides finally, because only it sees the cells. It computes every statistic.
-- The pipeline is a separate dependency, pinned to an exact commit in the [README](../../README.md#local-setup-with-the-pipeline). Planning works without it.
+- The pipeline is a separate dependency, pinned to an [exact commit](../installation.md#the-scientific-pipeline). Planning works without it.
 - Planning never imports the pipeline. Only `preview` does, and only its configuration modules. The contract test compares settings, defaults and entry points with the pipeline source, so that a change there is noticed here.
 
 The plan contains the settings that the requested analysis needs. It is not a complete configuration.
@@ -369,7 +369,7 @@ A skill is text that tells an assistant *how* to do a task. The Model Context Pr
 ```mermaid
 sequenceDiagram
     actor R as Researcher
-    participant H as Host with client<br>(Claude Code, Codex)
+    participant H as Host with client<br>(Claude Code, Codex, Antigravity)
     participant M as Language model<br>(provider)
     participant S as MCP server<br>(local process)
     participant P as Python functions
@@ -407,7 +407,7 @@ sequenceDiagram
 
 ### Execution
 
-The main target is an institutional cluster with SLURM, and **Apptainer is the preferred container runtime for production**. Docker or OCI images can be added for cloud use when there is a reason.
+The main target is an institutional cluster with SLURM, and **Apptainer is the preferred container runtime**. [Portability](../portability.md) explains what another system would need.
 
 | Decision | Reason |
 |---|---|

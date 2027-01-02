@@ -6,6 +6,7 @@ The client gets no folders, no names of accounts or partitions, and no labels of
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, Iterable, List, Mapping
 
 from .execution import Executions
@@ -52,6 +53,7 @@ def proposal_text(shown: Mapping[str, Any]) -> str:
     decisions = [f"{n} = {json.dumps(e['value'], ensure_ascii=False)}" for n, e in proposal["decisions"].items()]
     explicit = [f"{n} = {json.dumps(e['value'])}  ({e['origin']})" for n, e in _settings(proposal).items()]
     version = f"{agent['version']}, commit {agent['commit'] or 'unknown'}{', MODIFIED' if agent['modified'] else ''}"
+    code = f"code of this program: sha256 {agent.get('code_sha256', 'unknown')}"
     dataset = [source["path"], f"{source['size_bytes']:,} bytes", f"{source['method']}: {source['sha256']}"]
     lines = [f"EXECUTION PROPOSAL {shown['run']}", f"State: {shown['state']}", NO_MODEL]
     lines += sections(
@@ -64,7 +66,7 @@ def proposal_text(shown: Mapping[str, Any]) -> str:
         ("DATASET", dataset + ([SAMPLED] if source["method"] != FULL else [])),
         ("SETTINGS THAT WERE SET ON PURPOSE, all others are defaults of the pipeline", explicit),
         ("OPTIONAL MODULES THAT WOULD RUN", [f"{name} ({origin})" for name, origin in proposal["modules"].items()]),
-        ("SOFTWARE", [f"pipeline commit {proposal['pipeline_commit']}", f"this program {version}"]),
+        ("SOFTWARE", [f"pipeline commit {proposal['pipeline_commit']}", f"this program {version}", code]),
         ("ENVIRONMENT", _environment(proposal["environment"])),
         ("RESOURCES", _lines(resources)),
         ("SCHEDULER", _lines(proposal["scheduler"]) or ["defaults of the cluster"]),
@@ -113,7 +115,7 @@ class AssistantView:
         self._space = executions.workspace
 
     def _public(self, study: str, value: Any) -> Any:
-        return self._space.public(self._space.without_labels(study, value))
+        return self._space.public(value, self._space.hidden_labels(study))
 
     def prepare(self, study: str, runtime: Dict[str, Any], resources: Dict[str, Any]) -> Dict[str, Any]:
         return self._proposal(self._runs.prepare(study, runtime, resources))
@@ -152,10 +154,17 @@ class AssistantView:
         attempt = dict(shown["attempt"] or {})
         if attempt.pop("message", ""):  # messages of the scheduler can name accounts and partitions
             attempt["scheduler_message"] = "The researcher sees it with 'run status' in a terminal."
+        scheduler = attempt.get("scheduler") or {}
+        if "reason" in scheduler:  # "ReqNodeNotAvail, UnavailableNodes:..." names computers. The code is enough
+            code = re.match(r"\w+(?=,|$)", scheduler["reason"])
+            attempt["scheduler"] = {**scheduler, "reason": code[0] if code else "see 'run status' in a terminal"}
         return self._public(shown["study"], {**shown, "attempt": attempt or None})
 
     def results(self, run: str) -> Dict[str, Any]:
         found = self._runs.results(run)
-        # Warnings of the pipeline are free text about the data. The researcher reads them in the report.
+        # Warnings and error texts of the pipeline are free text about the data. The researcher reads them.
         warnings = len(found.pop("pipeline_warnings"))
+        for analysis in found["analyses"].values():
+            if analysis["state"] == "failed" and analysis["note"]:
+                analysis["note"] = "The researcher sees the error text with 'run results' in a terminal."
         return self._public(found["study"], {**found, "number_of_pipeline_warnings": warnings})

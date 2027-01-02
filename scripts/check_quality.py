@@ -30,7 +30,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 HOME = Path(__file__).resolve().parents[1]  # the repository of this script, with the optional .venv
 ROOT = HOME  # what is checked: HOME, or a temporary copy of a commit
 PIPELINE = HOME / "workspace" / "perturbseq-pipeline"
-PIPELINE_COMMIT = "f276c2ad6b6132391b72dc208b053c4e28820a7f"  # also in ci.yml and README.md; a test compares them
+PIPELINE_COMMIT = "f276c2ad6b6132391b72dc208b053c4e28820a7f"  # also in ci.yml and the guides; a test compares them
 MCP_TESTS = "tests/test_mcp_server.py"  # the check 'mcp' runs them, with a Python that has the MCP SDK
 PIPELINE_SKIP = "needs the pipeline clone in workspace/"  # the only accepted reason for a skipped test
 
@@ -274,7 +274,7 @@ def check_tests_standalone() -> Result:
 def pipeline_problems() -> List[str]:
     """The clone must exist, have the pinned commit and no changes, and be the copy that Python imports."""
     if not (PIPELINE / ".git").exists():
-        return [f"{PIPELINE_SKIP}: follow README.md, or use --mode standalone"]
+        return [f"{PIPELINE_SKIP}: see docs/installation.md, or use --mode standalone"]
     problems = []
     commit = git("rev-parse", "HEAD", cwd=PIPELINE).strip()
     if commit != PIPELINE_COMMIT:

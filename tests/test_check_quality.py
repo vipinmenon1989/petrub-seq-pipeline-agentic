@@ -120,7 +120,11 @@ def test_a_broken_check_fails():
 def test_the_pipeline_commit_is_the_same_everywhere():
     commit = check_quality.PIPELINE_COMMIT
     assert re.findall(r"PIPELINE_COMMIT: (\w+)", WORKFLOW) == [commit]
-    assert set(re.findall(r"\b[0-9a-f]{40}\b", (ROOT / "README.md").read_text(encoding="utf-8"))) == {commit}
+    names = ("README.md", "CHANGELOG.md", "docs/installation.md", "src/perturbseq_agent/execution.py")
+    files = [ROOT / name for name in names]
+    files += [*(ROOT / "examples/execution").glob("settings*.json"), ROOT / "examples/demonstration/direct_run.sbatch"]
+    for file in files:
+        assert set(re.findall(r"\b[0-9a-f]{40}\b", file.read_text(encoding="utf-8"))) == {commit}, file.name
 
 
 def test_the_workflow_runs_every_check_and_pins_every_action():
